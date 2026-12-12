@@ -7,6 +7,7 @@ import { icon, toast, modal, closeAllModals, confirmBox, promptBox, menu } from 
 import { buildDocx, buildTxt, exportItems } from './export.js';
 import { readImport, saveBuilt } from './import.js';
 import * as backup from './backup.js';
+import * as cal from './calendar.js';
 
 const isPhone = () => matchMedia('(max-width: 820px)').matches;
 
@@ -520,7 +521,7 @@ function renderFolder(n) {
     ...kids.map(c => h('div', { class: 'child-row', onclick: () => openNode(c.id) },
       icon(c.type === 'folder' ? 'folder' : 'file', 18),
       h('div', { class: 'grow' }, h('div', {}, c.title), c.type === 'scene' ? h('div', { class: 'snip' }, textOf(c.content).slice(0, 140)) : null),
-      h('span', { class: 'muted small' }, c.type === 'scene' ? (c.words || 0).toLocaleString() : ''))),
+      h('span', { class: 'muted small', style: { textAlign: 'right' } }, c.type === 'scene' ? [sceneDateText(c, true), h('br'), (c.words || 0).toLocaleString()] : ''))),
     h('div', { class: 'lib-actions' },
       h('button', { class: 'btn', onclick: () => addNode('scene', 'inside', n) }, '+ Scene'),
       h('button', { class: 'btn', onclick: () => addNode('folder', 'inside', n) }, '+ Folder')));
@@ -554,6 +555,7 @@ function renderEditor(n) {
       sizeBtn),
     titleIn,
     h('div', { class: 'tgroup' },
+      dateButton(n),
       h('button', { class: 'tbtn', title: 'Scene history', onclick: () => historyDialog(n) }, icon('history')),
       h('button', { class: 'tbtn', title: 'Export', onclick: (e) => exportMenu(e.currentTarget, n) }, icon('download')),
       h('button', { class: 'tbtn' + (S.notesOpen ? ' on' : ''), title: 'Notes panel', onclick: toggleNotes }, icon('sidebar'))));
@@ -705,6 +707,107 @@ async function doSave() {
 function markSaved() {
   const note = document.querySelector('.saved-note');
   if (note && !editing.dirty) { note.textContent = 'Saved on this device ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); note.classList.remove('dirty'); }
+}
+
+// ---- scene dates
+// A scene's date is its own, or carried over from the nearest earlier dated scene in the same book.
+function bookScenes(n) {
+  const book = bookOf(n); const out = [];
+  const walk = (id) => { for (const c of childrenOf(id)) { if (c.type === 'scene') out.push(c); else walk(c.id); } };
+  if (book) walk(book.id);
+  return out;
+}
+function effectiveDate(n) {
+  if (n.day != null) return { day: n.day, time: n.time || '', from: null };
+  const list = bookScenes(n); const i = list.findIndex(x => x.id === n.id);
+  for (let j = i - 1; j >= 0; j--) if (list[j].day != null) return { day: list[j].day, time: '', from: list[j] };
+  return null;
+}
+function sceneDateText(n, short = false) {
+  const c = S.project.calendar; const e = c && effectiveDate(n);
+  if (!e) return '';
+  return (e.from ? '↳ ' : '') + cal.label(c, e.day, { short }) + (e.time ? ' · ' + e.time : '');
+}
+function dateButton(n) {
+  const txt = S.project.calendar ? sceneDateText(n, true) : '';
+  const e = S.project.calendar && effectiveDate(n);
+  return h('button', { class: 'tbtn date-btn', title: e?.from ? 'Date carried over from “' + e.from.title + '”. Tap to set this scene\'s date' : 'Scene date', onclick: () => dateDialog(n), style: { gap: '6px', display: 'inline-flex', alignItems: 'center', opacity: e?.from ? .7 : 1 } },
+    icon('calendar'), txt ? h('span', { class: 'hide-phone small' }, txt) : null);
+}
+async function dateDialog(n) {
+  if (!S.project.calendar) { const ok = await calendarSetup(); if (!ok) return; }
+  const c = S.project.calendar;
+  const e = effectiveDate(n);
+  let day = e ? e.day : (c.type === 'real' ? Math.floor(Date.now() / 86400000) : 0);
+  const time = h('input', { value: n.time || '', placeholder: 'optional, e.g. late evening', style: { width: '100%' } });
+  const label = h('div', { style: { fontWeight: '600', fontSize: '17px' } });
+  const pick = h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
+  const drawPick = () => {
+    label.textContent = cal.label(c, day);
+    if (c.type === 'real') {
+      const inp = h('input', { type: 'date', value: cal.toISO(day), onchange: () => { if (inp.value) { day = cal.fromISO(inp.value); label.textContent = cal.label(c, day); } } });
+      pick.replaceChildren(inp);
+    } else {
+      const p = cal.parts(c, day);
+      const dIn = h('input', { type: 'number', min: '1', value: p.date, style: { width: '70px' } });
+      const mSel = h('select', {}, c.months.map((m, i) => h('option', { value: i, selected: i === p.month }, m.name)));
+      const yIn = h('input', { type: 'number', value: p.year, style: { width: '90px' } });
+      const upd = () => { day = cal.fromParts(c, parseInt(yIn.value, 10) || 1, parseInt(mSel.value, 10), parseInt(dIn.value, 10) || 1); label.textContent = cal.label(c, day); };
+      [dIn, mSel, yIn].forEach(x => x.addEventListener('change', upd));
+      pick.replaceChildren(dIn, mSel, h('span', { style: { alignSelf: 'center' } }, c.yearName || 'Year'), yIn);
+    }
+  };
+  drawPick();
+  const nudge = (txt, fn) => h('button', { class: 'btn ghost', onclick: () => { day = fn(day); drawPick(); } }, txt);
+  const wk = cal.weekLength(c);
+  const m = modal({
+    title: 'Date: ' + n.title,
+    body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+      e?.from && n.day == null ? h('div', { class: 'muted small' }, `Right now this scene uses the date from “${e.from.title}”. Push it forward or pick a date, then Save.`) : null,
+      label, pick,
+      h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+        nudge('−1 day', d => d - 1), nudge('+1 day', d => d + 1), nudge(`+1 week`, d => d + wk), nudge('+1 month', d => cal.addMonths(c, d, 1))),
+      h('div', {}, h('label', {}, 'Time of day'), time),
+      h('div', { class: 'muted small' }, 'Scenes after this one with no date of their own will show this date too, until you change one.')),
+    buttons: [
+      n.day != null ? { label: 'Clear date', cls: 'ghost', onClick: async () => { delete n.day; delete n.time; await saveNode(n); renderMain(); } } : null,
+      { label: 'Save', cls: 'primary', onClick: async () => { flushEditor(); await saving; n.day = day; n.time = time.value.trim(); await saveNode(n); renderMain(); } },
+    ].filter(Boolean),
+  });
+}
+function calendarSetup() {
+  return new Promise(res => {
+    const cur = S.project.calendar;
+    let type = cur?.type || 'real';
+    const yearName = h('input', { value: cur?.yearName || 'Year', style: { width: '100%' } });
+    const months = h('textarea', { rows: '8', style: { width: '100%', fontFamily: 'inherit' }, placeholder: 'Frostmoon, 30\nThaw, 28\n…' });
+    months.value = cal.monthsToText(cur?.months) || 'Month One, 30\nMonth Two, 30\nMonth Three, 30\nMonth Four, 30\nMonth Five, 30\nMonth Six, 30\nMonth Seven, 30\nMonth Eight, 30\nMonth Nine, 30\nMonth Ten, 30\nMonth Eleven, 30\nMonth Twelve, 30';
+    const weekdays = h('input', { value: (cur?.weekdays || ['Firstday', 'Seconday', 'Thirdday', 'Fourthday', 'Fifthday', 'Sixthday', 'Seventhday']).join(', '), style: { width: '100%' } });
+    const fantasyBox = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+      h('div', {}, h('label', {}, 'What years are called (e.g. Year, Cycle, AE)'), yearName),
+      h('div', {}, h('label', {}, 'Months, one per line: name, number of days'), months),
+      h('div', {}, h('label', {}, 'Days of the week, separated by commas (this sets the week length)'), weekdays));
+    const radio = (val, txt) => h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', fontSize: '15px', color: 'var(--fg)' } },
+      h('input', { type: 'radio', name: 'caltype', checked: type === val, onchange: () => { type = val; fantasyBox.hidden = type !== 'fantasy'; } }), txt);
+    fantasyBox.hidden = type !== 'fantasy';
+    let done = false;
+    modal({
+      title: 'Story calendar for this project',
+      body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+        radio('real', 'Real-world calendar'), radio('fantasy', 'Fantasy calendar (your own months, weeks and days)'), fantasyBox,
+        cur ? h('div', { class: 'muted small' }, 'Changing the calendar keeps each scene in the same position (same number of days from the start), but the dates will read differently.') : null),
+      buttons: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Save calendar', cls: 'primary', onClick: async () => {
+        if (type === 'real') S.project.calendar = { type: 'real' };
+        else {
+          const ms = cal.parseMonths(months.value);
+          if (!ms.length) { toast('Add at least one month.', 'warn'); return false; }
+          S.project.calendar = { type: 'fantasy', yearName: yearName.value.trim() || 'Year', months: ms, weekdays: weekdays.value.split(',').map(x => x.trim()).filter(Boolean) };
+        }
+        await saveProject(); done = true; res(true); renderMain();
+      } }],
+      onClose: () => { if (!done) res(false); },
+    });
+  });
 }
 
 // ---- scene history (snapshots)
@@ -1104,6 +1207,7 @@ function openSettings() {
       h('input', { value: c.name, 'data-key': c.key, style: { flex: 1, minWidth: 0 } }),
       h('input', { value: c.code || '', 'data-code': c.key, maxlength: '4', placeholder: 'CODE', title: 'Up to 4 letters shown on the color button', style: { width: '74px', textTransform: 'uppercase' } })));
     parts.push(h('div', {}, h('label', {}, 'What each color means, and an optional short code for its button (e.g. Characters → CHAR)'), h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, colorInputs)));
+    parts.push(h('div', {}, h('label', {}, 'Story calendar'), h('button', { class: 'btn', onclick: () => { m.close(); calendarSetup(); } }, p.calendar ? (p.calendar.type === 'real' ? 'Real-world calendar · change' : 'Fantasy calendar · edit') : 'Set up a calendar')));
     parts.push(h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
       h('button', { class: 'btn', onclick: () => backupProject(p.id) }, 'Download backup'),
       h('button', { class: 'btn', onclick: () => { m.close(); trashDialog(); } }, 'Recently deleted'),

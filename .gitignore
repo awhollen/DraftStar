@@ -1,0 +1,7 @@
+# never commit manuscripts or screenshots of them
+*.wm4
+*.wmproj
+*.wmprox
+*.draftstar
+*.docx
+screenshot-*

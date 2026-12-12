@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>DraftStar</title>
+<meta name="theme-color" content="#1d2126">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script>
+  // apply theme before first paint
+  document.documentElement.dataset.theme = localStorage.getItem('draftstar-theme') || 'dark';
+  document.documentElement.style.setProperty('--editor-size', (localStorage.getItem('draftstar-textsize') || '19') + 'px');
+</script>
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Main menu"></nav>
+  <aside id="binder" aria-label="Binder"></aside>
+  <button id="strip" hidden></button>
+  <main id="main"></main>
+  <aside id="notes" aria-label="Notes"></aside>
+</div>
+<div id="scrim" hidden></div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

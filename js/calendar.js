@@ -4,11 +4,23 @@
 
 const MS_DAY = 86400000;
 
-export function daysInYear(cal) { return cal.months.reduce((s, m) => s + (m.days || 0), 0) || 1; }
+// Fantasy calendars are regular: daysPerWeek × weeksPerMonth × monthsPerYear, names optional.
+export function norm(cal) {
+  if (!cal || cal.type !== 'fantasy' || !cal.daysPerWeek || cal._n) return cal;
+  const D = cal.daysPerWeek, W = cal.weeksPerMonth, M = cal.monthsPerYear;
+  const months = Array.from({ length: M }, (_, i) => ({ name: (cal.monthNames || [])[i] || '', days: D * W }));
+  const weekdays = Array.from({ length: D }, (_, i) => (cal.dayNames || [])[i] || '');
+  Object.defineProperty(cal, '_n', { value: true, enumerable: false });
+  Object.defineProperty(cal, 'months', { value: months, enumerable: false, writable: true });
+  Object.defineProperty(cal, 'weekdays', { value: weekdays, enumerable: false, writable: true });
+  return cal;
+}
+export function daysInYear(cal) { norm(cal); return cal.months.reduce((s, m) => s + (m.days || 0), 0) || 1; }
 
 // -> {year, month (0-based), date (1-based), weekday|null}
 export function parts(cal, day) {
   if (!cal || day == null) return null;
+  norm(cal);
   if (cal.type === 'real') {
     const d = new Date(day * MS_DAY);
     return { year: d.getUTCFullYear(), month: d.getUTCMonth(), date: d.getUTCDate(), weekday: d.getUTCDay() };
@@ -23,6 +35,7 @@ export function parts(cal, day) {
 }
 
 export function fromParts(cal, year, month, date) {
+  norm(cal);
   if (cal.type === 'real') return Math.round(Date.UTC(year, month, date) / MS_DAY);
   const per = daysInYear(cal);
   let day = (year - 1) * per;
@@ -43,6 +56,21 @@ export function label(cal, day, { short = false } = {}) {
     const s = `${REAL_M[p.month]} ${p.date}, ${p.year}`;
     return short ? s : `${REAL_WD[p.weekday]}, ${s}`;
   }
+  if (cal.daysPerWeek) {
+    const pad = n => String(n).padStart(2, '0');
+    const dd = `${pad(p.date)}/${pad(p.month + 1)}/${pad(p.year)}`;
+    if (short) return dd;
+    const week = Math.floor((p.date - 1) / cal.daysPerWeek);
+    const bits = [];
+    const dn = (cal.dayNames || [])[(p.date - 1) % cal.daysPerWeek];
+    const wn = (cal.weekNames || [])[week];
+    const mn = (cal.monthNames || [])[p.month];
+    if (dn) bits.push(dn);
+    bits.push(wn || `week ${week + 1}`);
+    if (mn) bits.push(mn);
+    const se = season(cal, day);
+    return `${dd} · ${bits.join(', ')}${se ? ' · ' + se : ''}`;
+  }
   const m = cal.months[p.month]?.name || `Month ${p.month + 1}`;
   const wd = p.weekday != null && !short ? cal.weekdays[p.weekday] + ', ' : '';
   return `${wd}${p.date} ${m}, ${cal.yearName || 'Year'} ${p.year}`;
@@ -60,7 +88,19 @@ export function addMonths(cal, day, n) {
   const year = p.year + Math.floor(total / len), month = ((total % len) + len) % len;
   return fromParts(cal, year, month, Math.min(p.date, cal.months[month].days));
 }
-export function weekLength(cal) { return cal.type === 'real' ? 7 : ((cal.weekdays || []).length || 7); }
+export function weekLength(cal) { norm(cal); return cal.type === 'real' ? 7 : (cal.daysPerWeek || (cal.weekdays || []).length || 7); }
+
+// Rough season from the shortest day of the year (northern-style: shortest day = midwinter).
+export function season(cal, day) {
+  if (!cal.shortest) return '';
+  const per = daysInYear(cal);
+  const s = fromParts(cal, 1, cal.shortest.month, cal.shortest.date);
+  const off = ((day - s) % per + per) % per; // days since midwinter
+  const q = per / 4;
+  const names = ['Winter', 'Spring', 'Summer', 'Autumn'];
+  const idx = Math.floor(((off + q / 2) % per) / q) % 4;
+  return names[idx];
+}
 
 // "Name, days" per line -> months
 export function parseMonths(text) {

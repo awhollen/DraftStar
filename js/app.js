@@ -749,12 +749,12 @@ async function dateDialog(n) {
       pick.replaceChildren(inp);
     } else {
       const p = cal.parts(c, day);
-      const dIn = h('input', { type: 'number', min: '1', value: p.date, style: { width: '70px' } });
-      const mSel = h('select', {}, c.months.map((m, i) => h('option', { value: i, selected: i === p.month }, m.name)));
-      const yIn = h('input', { type: 'number', value: p.year, style: { width: '90px' } });
+      const dIn = h('input', { type: 'number', min: '1', value: p.date, style: { width: '70px' }, title: 'Day' });
+      const mSel = h('select', {}, c.months.map((m, i) => h('option', { value: i, selected: i === p.month }, String(i + 1).padStart(2, '0') + (m.name ? ' ' + m.name : ''))));
+      const yIn = h('input', { type: 'number', value: p.year, style: { width: '90px' }, title: 'Year' });
       const upd = () => { day = cal.fromParts(c, parseInt(yIn.value, 10) || 1, parseInt(mSel.value, 10), parseInt(dIn.value, 10) || 1); label.textContent = cal.label(c, day); };
       [dIn, mSel, yIn].forEach(x => x.addEventListener('change', upd));
-      pick.replaceChildren(dIn, mSel, h('span', { style: { alignSelf: 'center' } }, c.yearName || 'Year'), yIn);
+      pick.replaceChildren(dIn, h('span', { style: { alignSelf: 'center' } }, '/'), mSel, h('span', { style: { alignSelf: 'center' } }, '/'), yIn);
     }
   };
   drawPick();
@@ -766,7 +766,7 @@ async function dateDialog(n) {
       e?.from && n.day == null ? h('div', { class: 'muted small' }, `Right now this scene uses the date from “${e.from.title}”. Push it forward or pick a date, then Save.`) : null,
       label, pick,
       h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
-        nudge('−1 day', d => d - 1), nudge('+1 day', d => d + 1), nudge(`+1 week`, d => d + wk), nudge('+1 month', d => cal.addMonths(c, d, 1))),
+        nudge('−1 day', d => d - 1), nudge('+1 day', d => d + 1), nudge(`+1 week`, d => d + wk), nudge('+1 month', d => cal.addMonths(c, d, 1)), nudge('+1 year', d => cal.addMonths(c, d, c.type === 'real' ? 12 : (c.monthsPerYear || c.months.length)))),
       h('div', {}, h('label', {}, 'Time of day'), time),
       h('div', { class: 'muted small' }, 'Scenes after this one with no date of their own will show this date too, until you change one.')),
     buttons: [
@@ -779,29 +779,36 @@ function calendarSetup() {
   return new Promise(res => {
     const cur = S.project.calendar;
     let type = cur?.type || 'real';
-    const yearName = h('input', { value: cur?.yearName || 'Year', style: { width: '100%' } });
-    const months = h('textarea', { rows: '8', style: { width: '100%', fontFamily: 'inherit' }, placeholder: 'Frostmoon, 30\nThaw, 28\n…' });
-    months.value = cal.monthsToText(cur?.months) || 'Month One, 30\nMonth Two, 30\nMonth Three, 30\nMonth Four, 30\nMonth Five, 30\nMonth Six, 30\nMonth Seven, 30\nMonth Eight, 30\nMonth Nine, 30\nMonth Ten, 30\nMonth Eleven, 30\nMonth Twelve, 30';
-    const weekdays = h('input', { value: (cur?.weekdays || ['Firstday', 'Seconday', 'Thirdday', 'Fourthday', 'Fifthday', 'Sixthday', 'Seventhday']).join(', '), style: { width: '100%' } });
+    const num = (v, w = '70px') => h('input', { type: 'number', min: '1', value: v, style: { width: w } });
+    const D = num(cur?.daysPerWeek || 5), W = num(cur?.weeksPerMonth || 6), M = num(cur?.monthsPerYear || 12);
+    const names = (arr) => h('input', { value: (arr || []).join(', '), placeholder: 'optional, separated by commas', style: { width: '100%' } });
+    const dayN = names(cur?.dayNames), weekN = names(cur?.weekNames), monthN = names(cur?.monthNames);
+    const sD = h('input', { type: 'number', min: '1', value: cur?.shortest ? cur.shortest.date : '', placeholder: 'DD', style: { width: '70px' } });
+    const sM = h('input', { type: 'number', min: '1', value: cur?.shortest ? cur.shortest.month + 1 : '', placeholder: 'MM', style: { width: '70px' } });
+    const row = (...k) => h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, ...k);
     const fantasyBox = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
-      h('div', {}, h('label', {}, 'What years are called (e.g. Year, Cycle, AE)'), yearName),
-      h('div', {}, h('label', {}, 'Months, one per line: name, number of days'), months),
-      h('div', {}, h('label', {}, 'Days of the week, separated by commas (this sets the week length)'), weekdays));
+      row(D, h('span', {}, 'days per week'), W, h('span', {}, 'weeks per month'), M, h('span', {}, 'months per year')),
+      h('div', {}, h('label', {}, 'Day names'), dayN),
+      h('div', {}, h('label', {}, 'Week names'), weekN),
+      h('div', {}, h('label', {}, 'Month names'), monthN),
+      h('div', {}, h('label', {}, 'Shortest day of the year (for rough seasons, optional)'), row(sD, h('span', {}, '/'), sM, h('span', { class: 'muted small' }, 'DD / MM'))));
     const radio = (val, txt) => h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', fontSize: '15px', color: 'var(--fg)' } },
       h('input', { type: 'radio', name: 'caltype', checked: type === val, onchange: () => { type = val; fantasyBox.hidden = type !== 'fantasy'; } }), txt);
     fantasyBox.hidden = type !== 'fantasy';
     let done = false;
+    const list = inp => inp.value.split(',').map(x => x.trim()).filter(Boolean);
     modal({
       title: 'Story calendar for this project',
       body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
-        radio('real', 'Real-world calendar'), radio('fantasy', 'Fantasy calendar (your own months, weeks and days)'), fantasyBox,
-        cur ? h('div', { class: 'muted small' }, 'Changing the calendar keeps each scene in the same position (same number of days from the start), but the dates will read differently.') : null),
+        radio('real', 'Real-world calendar'), radio('fantasy', 'My own calendar (DD/MM/YY)'), fantasyBox,
+        cur ? h('div', { class: 'muted small' }, 'Changing the calendar keeps each scene the same number of days from the start, but the dates will read differently.') : null),
       buttons: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Save calendar', cls: 'primary', onClick: async () => {
         if (type === 'real') S.project.calendar = { type: 'real' };
         else {
-          const ms = cal.parseMonths(months.value);
-          if (!ms.length) { toast('Add at least one month.', 'warn'); return false; }
-          S.project.calendar = { type: 'fantasy', yearName: yearName.value.trim() || 'Year', months: ms, weekdays: weekdays.value.split(',').map(x => x.trim()).filter(Boolean) };
+          const c = { type: 'fantasy', daysPerWeek: Math.max(1, +D.value || 5), weeksPerMonth: Math.max(1, +W.value || 6), monthsPerYear: Math.max(1, +M.value || 12), dayNames: list(dayN), weekNames: list(weekN), monthNames: list(monthN) };
+          const sd = parseInt(sD.value, 10), sm = parseInt(sM.value, 10);
+          if (sd && sm) c.shortest = { date: Math.min(sd, c.daysPerWeek * c.weeksPerMonth), month: Math.min(sm, c.monthsPerYear) - 1 };
+          S.project.calendar = c;
         }
         await saveProject(); done = true; res(true); renderMain();
       } }],

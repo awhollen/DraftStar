@@ -224,4 +224,6 @@ button.chip:hover { border-color: var(--accent); }
   .cardview { padding: 12px; }
   .cgrid { grid-template-columns: 1fr; }
   .hide-phone { display: none !important; }
+  /* while typing on a phone, hide the info bar so it doesn't ride on top of the keyboard */
+  body.typing .statusbar { display: none; }
 }

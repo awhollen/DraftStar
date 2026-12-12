@@ -553,7 +553,8 @@ function renderEditor(n) {
       h('button', { class: 'tbtn', title: 'Export', onclick: (e) => exportMenu(e.currentTarget, n) }, icon('download')),
       h('button', { class: 'tbtn' + (S.notesOpen ? ' on' : ''), title: 'Notes panel', onclick: toggleNotes }, icon('sidebar'))));
   ed.addEventListener('input', onEdit);
-  ed.addEventListener('blur', () => flushEditor());
+  ed.addEventListener('blur', () => { flushEditor(); document.body.classList.remove('typing'); });
+  ed.addEventListener('focus', () => document.body.classList.add('typing'));
   ed.addEventListener('paste', onPaste);
   ed.addEventListener('focus', () => { if (!ed.innerHTML.trim()) ed.innerHTML = '<p><br></p>'; });
   document.onselectionchange = updateToolbar;

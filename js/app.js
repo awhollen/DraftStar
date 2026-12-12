@@ -255,10 +255,17 @@ function renderBinder() {
     h('button', { onclick: () => addNode('folder', 'top') }, '+ Book'),
     h('button', { onclick: () => addNode('folder', 'here') }, '+ Folder'),
     h('button', { onclick: () => addNode('scene', 'here') }, '+ Scene'));
+  const oldTree = b.querySelector('.btree');
+  const keep = oldTree ? oldTree.scrollTop : 0;
   b.replaceChildren(head, tree, actions);
+  tree.scrollTop = keep; // stay wherever the binder was scrolled to
+  // only bring the highlighted scene into view when a different scene/folder was just opened
   const sel = tree.querySelector('.sel');
-  if (sel) sel.scrollIntoView({ block: 'nearest' });
+  const selId = sel?.dataset.id || null;
+  if (sel && selId !== lastBinderSel) sel.scrollIntoView({ block: 'nearest' });
+  lastBinderSel = selId;
 }
+let lastBinderSel = null;
 
 function treeRow(n, depth) {
   const isFolder = n.type === 'folder';

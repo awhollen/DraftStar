@@ -221,7 +221,7 @@ function toggleTheme() {
   const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
   localStorage.setItem('draftstar-theme', t);
-  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#1d2126' : '#f3f1ec';
+  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#17111f' : '#fdf3f6';
   renderRail();
 }
 

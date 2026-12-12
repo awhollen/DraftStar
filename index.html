@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>DraftStar</title>
-<meta name="theme-color" content="#1d2126">
+<meta name="theme-color" content="#17111f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -12,6 +12,7 @@
 <script>
   // apply theme before first paint
   document.documentElement.dataset.theme = localStorage.getItem('draftstar-theme') || 'dark';
+  if (document.documentElement.dataset.theme === 'light') document.querySelector('meta[name=theme-color]').content = '#fdf3f6';
   document.documentElement.style.setProperty('--editor-size', (localStorage.getItem('draftstar-textsize') || '19') + 'px');
 </script>
 </head>

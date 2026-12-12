@@ -8,6 +8,7 @@ import { buildDocx, buildTxt, exportItems } from './export.js';
 import { readImport, saveBuilt } from './import.js';
 import * as backup from './backup.js';
 import * as cal from './calendar.js';
+import * as sprint from './sprint.js';
 
 const isPhone = () => matchMedia('(max-width: 820px)').matches;
 
@@ -408,10 +409,12 @@ function renderMain() {
   const m = $('#main');
   editing.el = null;
   if (!S.project) return m.replaceChildren(renderLibrary());
+  if (S.view !== 'node' && sprint.active()) sprint.finish('left');
   if (S.view === 'color') return m.replaceChildren(renderCardView(S.color));
   if (S.view === 'timeline') return m.replaceChildren(renderTimeline());
   if (S.view === 'search') return m.replaceChildren(renderSearch());
   const n = nodeById(S.nodeId);
+  if (sprint.active() && !(n && n.id === sprint.nodeId() && n.type === 'scene')) sprint.finish('left');
   if (!n) return m.replaceChildren(h('div', { class: 'scroll' }, h('div', { class: 'empty' }, 'Pick a scene from the binder, or add a book to get started.', h('br'), h('br'), h('button', { class: 'btn primary', onclick: () => addNode('folder', 'top') }, '+ New book'))));
   if (n.type === 'folder') return m.replaceChildren(renderFolder(n));
   m.replaceChildren(...renderEditor(n));
@@ -548,6 +551,7 @@ function renderEditor(n) {
   editing.node = n; editing.loadedRev = n.rev || 0; editing.dirty = false;
   const titleIn = h('input', { class: 'title-in', value: n.title, onchange: async () => { flushEditor(); n.title = titleIn.value.trim() || n.title; await saveNode(n); renderBinder(); } });
   const ed = h('div', { class: 'editor', contenteditable: 'true', spellcheck: 'true', 'data-placeholder': 'Start writing…' });
+  const slot = h('div', { class: 'sprint-slot' });
   editing.el = ed;
   loadEditorContent();
   const cmd = (c) => (e) => { e.preventDefault(); ed.focus(); document.execCommand(c); onEdit(); updateToolbar(); };
@@ -563,6 +567,7 @@ function renderEditor(n) {
       sizeBtn),
     titleIn,
     h('div', { class: 'tgroup' },
+      h('button', { class: 'tbtn hide-phone sprint-btn' + (sprint.active() ? ' on' : ''), title: 'Unicorn Sprint: keep typing to outrun the storm', onclick: () => sprint.active() ? sprint.finish('stopped') : sprint.setup({ slot, editor: ed, nodeId: n.id, onEnd: sprintDone }) }, icon('bolt')),
       dateButton(n),
       h('button', { class: 'tbtn', title: 'Scene history', onclick: () => historyDialog(n) }, icon('history')),
       h('button', { class: 'tbtn', title: 'Export', onclick: (e) => exportMenu(e.currentTarget, n) }, icon('download')),
@@ -578,7 +583,15 @@ function renderEditor(n) {
     h('span', { class: 'sync-note', title: 'Tap the cloud button for sync options' }, sync.state.message),
     h('span', { class: 'saved-note' }, 'Saved'));
   setTimeout(() => updateStatus(), 0);
-  return [bar, h('div', { class: 'scroll', onclick: (e) => { if (e.target.classList.contains('scroll') || e.target.classList.contains('page')) placeCaretAtEnd(ed); } }, h('div', { class: 'page' }, ed)), status];
+  if (sprint.active() && sprint.nodeId() === n.id) sprint.attach(slot, ed);
+  return [bar, slot, h('div', { class: 'scroll', onclick: (e) => { if (e.target.classList.contains('scroll') || e.target.classList.contains('page')) placeCaretAtEnd(ed); } }, h('div', { class: 'page' }, ed)), status];
+}
+function sprintDone(r) {
+  flushEditor();
+  document.querySelector('.sprint-btn')?.classList.remove('on');
+  if (r.why === 'left' && !r.words) return;
+  const mins = r.minutes < 1.5 ? Math.round(r.minutes * 60) + ' sec' : Math.round(r.minutes) + ' min';
+  toast(`🦄 Sprint over: ${r.words.toLocaleString()} words in ${mins}${r.caught ? ` (caught ${r.caught}×)` : ''}. All saved in your scene.`, '', 7000);
 }
 // keyboard is up when the editor has focus and the screen got much shorter
 let fullVH = 0;

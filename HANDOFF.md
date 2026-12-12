@@ -59,3 +59,8 @@ index.html, css/app.css, js/app.js (UI), js/db.js (IndexedDB + snapshots), js/mo
 ## Word (.docx) book import
 - js/docx-import.js: own zip reader (DecompressionStream deflate-raw) + DOMParser. Heading 1 → chapter folder, Heading 2 → scene titled by heading (POV character), Heading 3+ → bold paragraph, Title line at top skipped, text before the first H2 in a chapter → scene named after the chapter, text before any H1 → "Opening". Keeps bold/italic/underline. Book title = file name.
 - readImport() routes .docx there (kind 'Word', book:true); the chooser defaults to "Add into" the open project. Entry points: library Import button and Settings → "Import Word book (.docx)". Cache v15. Test: /tmp/mwtest/t14.mjs.
+
+## Unicorn Sprint (write-or-get-caught game)
+- js/sprint.js, opened by the ⚡ toolbar button (hidden on phones). Canvas band (.sprint-slot) between toolbar and editor; the user types in the real editor, so nothing to copy.
+- Goal: minutes / words / endless. Storm patience: Gentle 8s, Steady 5s, Fierce 3s grace (then catches in 12/8/5s). Sounds via WebAudio (toggle). Prefs in localStorage draftstar-sprint.
+- Typing pushes the unicorn ahead (gap 0..1); caught → "Get back up" or End; goal → celebrate, Done or Keep running. Never deletes text. Ends if you leave the scene; survives re-renders via sprint.attach(). Cache v17. Test: /tmp/mwtest/t16.mjs.

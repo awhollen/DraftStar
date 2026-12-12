@@ -24,7 +24,8 @@ Her manuscripts are PRIVATE: never commit .wm4 files or exported text to any rep
 
 **Part 3 — hosting:** code pushed to github.com/awhollen/DraftStar (branch main). Mya must enable Pages (Settings → Pages → Deploy from branch → main / root). URL: https://awhollen.github.io/DraftStar/ . Then Google Cloud setup with authorized JavaScript origin `https://awhollen.github.io`.
 
-**Also pending:** Wavemaker 3 import — need a sample WM3 export from Mya (wmproj/wmprox or "Download Database" JSON). Mya will send the rest of her WM4 files later.
+**Wavemaker 3 import — DONE** (`buildWm3` in js/import.js): `.wavemakerData` = {settings, projects:[{id,title,data:{writer,cards,timeline,gridplanner,snowflake,mindmaps}}]}. Scene text is markdown-ish plain text (*x*, _x_, **x**, \* escapes) → HTML. Items with children → folders; their own text → first child scene "<title> (text)". Inline notes → linked cards (backgroundColor n → color c(n+1)); project cards → Blue; timeline → timeline cards keeping order (`card.order`); grid/snowflake/mindmap → Purple cards. Import chooser lets Mya pick projects and "Add into" an existing same-name project (top-level book name clashes get " (Wavemaker 3/4)" suffix). Tested on her full WM3 file (10 projects, ~1.17M words, no loss) + Jugs WM4 merge.
+Platform notes: GitHub Pages enabled; Drive API enabled; sync confirmed working by Mya on desktop + phone (2026-12-12). Sync also runs on app hide/show.
 
 ## How to test
 ```

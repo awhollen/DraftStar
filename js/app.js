@@ -196,8 +196,8 @@ function renderRail(st = sync.state) {
   const theme = document.documentElement.dataset.theme;
   const kids = [];
   if (S.project) {
-    kids.push(rbtn('menu', 'Binder', () => { S.binderOpen = !S.binderOpen; if (!isPhone()) db.kvSet('binderOpen', S.binderOpen); if (isPhone() && S.binderOpen) S.notesOpen = false; renderLayout(); }, S.binderOpen));
     kids.push(rbtn('home', 'All projects', showLibrary));
+    kids.push(rbtn('menu', 'Binder', () => { S.binderOpen = !S.binderOpen; if (!isPhone()) db.kvSet('binderOpen', S.binderOpen); if (isPhone() && S.binderOpen) S.notesOpen = false; renderLayout(); }, S.binderOpen));
     kids.push(rbtn('search', 'Search', showSearch, S.view === 'search'));
     kids.push(rbtn('notes', 'Notes panel', () => {
       if (S.view !== 'node') backToScene();
@@ -206,7 +206,7 @@ function renderRail(st = sync.state) {
     kids.push(h('div', { class: 'sep' }));
     for (const c of S.project.colors) {
       const count = S.cards.filter(x => x.color === c.key).length;
-      kids.push(rbtn(h('span', { class: 'dot', style: { background: c.hex } }), `${c.name} cards (${count})`, () => showColor(c.key), S.view === 'color' && S.color === c.key));
+      kids.push(rbtn(h('span', { class: 'dot' + (c.code ? ' coded' : ''), style: { background: c.hex } }, c.code || ''), `${c.name} cards (${count})`, () => showColor(c.key), S.view === 'color' && S.color === c.key));
     }
     kids.push(h('div', { class: 'sep' }));
     kids.push(rbtn(h('span', { style: { color: model.TIMELINE_HEX, display: 'grid' } }, icon('clock')), 'Timeline', showTimeline, S.view === 'timeline'));
@@ -263,12 +263,12 @@ function treeRow(n, depth) {
   const isFolder = n.type === 'folder';
   const dots = [...new Set((n.cardIds || []).map(id => cardById(id)?.color).filter(Boolean))].slice(0, 4);
   const row = h('div', {
-    class: `tnode ${n.type}${S.nodeId === n.id && S.view === 'node' ? ' sel' : ''}`,
+    class: `tnode ${n.type}${isFolder && !n.parentId ? ' book' : ''}${S.nodeId === n.id && S.view === 'node' ? ' sel' : ''}`,
     style: { paddingLeft: (6 + depth * 16) + 'px' }, draggable: 'true', 'data-id': n.id,
     onclick: (e) => { if (e.target.closest('.tmore') || e.target.closest('.twist')) return; openNode(n.id); },
   },
     h('span', { class: 'twist', onclick: () => { if (isFolder) { n.open = !n.open; db.putRaw('nodes', n); renderBinder(); } } }, isFolder ? (n.open ? '▾' : '▸') : ''),
-    h('span', { class: 'ticon' }, icon(isFolder ? 'folder' : 'file')),
+    h('span', { class: 'ticon' }, icon(isFolder ? (n.parentId ? 'folder' : 'book') : 'file')),
     h('span', { class: 'tlabel' }, n.title || (isFolder ? 'Folder' : 'Scene')),
     h('span', { class: 'tdots' }, dots.map(c => h('i', { style: { background: colorHex(c) } }))),
     n.type === 'scene' ? h('span', { class: 'tcount' }, n.words ? n.words.toLocaleString() : '') : null,
@@ -1101,8 +1101,9 @@ function openSettings() {
     parts.push(h('div', {}, h('label', {}, 'Word goal for the progress bar (optional)'), gIn));
     const colorInputs = p.colors.map(c => h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } },
       h('span', { style: { width: '18px', height: '18px', borderRadius: '50%', background: c.hex, flex: 'none' } }),
-      h('input', { value: c.name, 'data-key': c.key, style: { flex: 1 } })));
-    parts.push(h('div', {}, h('label', {}, 'What each color means (e.g. Characters, Locations, Species)'), h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, colorInputs)));
+      h('input', { value: c.name, 'data-key': c.key, style: { flex: 1, minWidth: 0 } }),
+      h('input', { value: c.code || '', 'data-code': c.key, maxlength: '4', placeholder: 'CODE', title: 'Up to 4 letters shown on the color button', style: { width: '74px', textTransform: 'uppercase' } })));
+    parts.push(h('div', {}, h('label', {}, 'What each color means, and an optional short code for its button (e.g. Characters → CHAR)'), h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, colorInputs)));
     parts.push(h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
       h('button', { class: 'btn', onclick: () => backupProject(p.id) }, 'Download backup'),
       h('button', { class: 'btn', onclick: () => { m.close(); trashDialog(); } }, 'Recently deleted'),
@@ -1110,7 +1111,11 @@ function openSettings() {
     var save = async () => {
       p.title = tIn.value.trim() || p.title;
       p.goal = parseInt(gIn.value, 10) || 0;
-      colorInputs.forEach(row => { const inp = row.querySelector('input'); const c = p.colors.find(x => x.key === inp.dataset.key); if (c) c.name = inp.value.trim() || c.name; });
+      colorInputs.forEach(row => {
+        const inp = row.querySelector('input[data-key]'), code = row.querySelector('input[data-code]');
+        const c = p.colors.find(x => x.key === inp.dataset.key);
+        if (c) { c.name = inp.value.trim() || c.name; c.code = code.value.trim().toUpperCase().slice(0, 4); }
+      });
       await saveProject();
       renderAll();
     };

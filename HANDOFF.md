@@ -42,3 +42,5 @@ index.html, css/app.css, js/app.js (UI), js/db.js (IndexedDB + snapshots), js/mo
 - Text size = per-device A−/A+ (localStorage `draftstar-textsize`), no inline size formatting in the toolbar.
 - Phone: info bar hides while the keyboard is up (`body.typing`, keyboard detected via visualViewport shrink).
 - Weekly folder backup (`js/backup.js`, desktop Chrome/Edge only): Settings → choose folder (e.g. inside OneDrive). Writes `DraftStar backup YYYY-MM-DD/` with one `.draftstar` per project + a `.docx` per book; keeps 8. Runs on open/hourly when >7 days; if folder permission lapsed, shows a "Back up now" toast (needs a tap). Tested with OPFS stand-in.
+- Rail: Home above Binder. Colors can have a ≤4-letter `code` shown on the dot (Settings). Top-level folders = books (book icon, weight 800).
+- Scene dates (`js/calendar.js`): `project.calendar` real or fantasy {yearName, months:[{name,days}], weekdays[]}; `scene.day` integer (+ optional `scene.time`). Undated scenes inherit the previous dated scene in the same book (shown with ↳). Date button in the editor toolbar; −1 day/+1 day/+1 week/+1 month nudges; folder page lists dates.

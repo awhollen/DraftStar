@@ -553,8 +553,8 @@ function renderEditor(n) {
       h('button', { class: 'tbtn', title: 'Export', onclick: (e) => exportMenu(e.currentTarget, n) }, icon('download')),
       h('button', { class: 'tbtn' + (S.notesOpen ? ' on' : ''), title: 'Notes panel', onclick: toggleNotes }, icon('sidebar'))));
   ed.addEventListener('input', onEdit);
-  ed.addEventListener('blur', () => { flushEditor(); document.body.classList.remove('typing'); });
-  ed.addEventListener('focus', () => document.body.classList.add('typing'));
+  ed.addEventListener('blur', () => { flushEditor(); updateTyping(); });
+  ed.addEventListener('focus', () => setTimeout(updateTyping, 300));
   ed.addEventListener('paste', onPaste);
   ed.addEventListener('focus', () => { if (!ed.innerHTML.trim()) ed.innerHTML = '<p><br></p>'; });
   document.onselectionchange = updateToolbar;
@@ -565,6 +565,13 @@ function renderEditor(n) {
   setTimeout(() => updateStatus(), 0);
   return [bar, h('div', { class: 'scroll', onclick: (e) => { if (e.target.classList.contains('scroll') || e.target.classList.contains('page')) placeCaretAtEnd(ed); } }, h('div', { class: 'page' }, ed)), status];
 }
+// keyboard is up when the editor has focus and the screen got much shorter
+function updateTyping() {
+  const vh = window.visualViewport ? window.visualViewport.height : innerHeight;
+  const kb = vh < screen.height * 0.72;
+  document.body.classList.toggle('typing', !!(editing.el && document.activeElement === editing.el && kb));
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', () => updateTyping());
 function placeCaretAtEnd(el) {
   el.focus();
   const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);

@@ -566,9 +566,12 @@ function renderEditor(n) {
   return [bar, h('div', { class: 'scroll', onclick: (e) => { if (e.target.classList.contains('scroll') || e.target.classList.contains('page')) placeCaretAtEnd(ed); } }, h('div', { class: 'page' }, ed)), status];
 }
 // keyboard is up when the editor has focus and the screen got much shorter
+let fullVH = 0;
+addEventListener('orientationchange', () => { fullVH = 0; });
 function updateTyping() {
   const vh = window.visualViewport ? window.visualViewport.height : innerHeight;
-  const kb = vh < screen.height * 0.72;
+  fullVH = Math.max(fullVH, vh);
+  const kb = vh < fullVH * 0.75;
   document.body.classList.toggle('typing', !!(editing.el && document.activeElement === editing.el && kb));
 }
 if (window.visualViewport) visualViewport.addEventListener('resize', () => updateTyping());

@@ -5,7 +5,7 @@ import * as sync from './sync.js';
 import { h, $, countWords, cleanHtml, escapeHtml, fmtDate, todayKey, debounce, download, safeName, compareWhen, textOf } from './util.js';
 import { icon, toast, modal, closeAllModals, confirmBox, promptBox, menu } from './ui.js';
 import { buildDocx, buildTxt, exportItems } from './export.js';
-import { importFile } from './import.js';
+import { readImport, saveBuilt } from './import.js';
 
 const isPhone = () => matchMedia('(max-width: 820px)').matches;
 
@@ -412,7 +412,7 @@ function renderLibrary() {
   const wrap = h('div', { class: 'library' },
     h('h1', {}, 'DraftStar'),
     h('div', { class: 'muted' }, 'All your projects, in one place.'));
-  const fileIn = h('input', { type: 'file', accept: '.wm4,.wmproj,.wmprox,.json,.draftstar', multiple: true, hidden: true, onchange: () => doImport(fileIn.files) });
+  const fileIn = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => doImport(fileIn.files) });
   wrap.append(h('div', { class: 'lib-actions' },
     h('button', { class: 'btn primary', onclick: newProject }, '+ New project'),
     h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Import Wavemaker file or DraftStar backup'),
@@ -458,11 +458,52 @@ async function doImport(files) {
   for (const f of files) {
     try {
       if (/\.(json|draftstar)$/i.test(f.name)) { const r = await restoreBackup(f); toast(`Restored “${r.title}”`); continue; }
-      const r = await importFile(f);
-      toast(`Imported “${r.project.title}”: ${r.scenes} scenes, ${r.cards} notecards, ${r.words.toLocaleString()} words`, '', 6000);
+      const found = await readImport(f);
+      await importChooser(f.name, found);
     } catch (e) { console.error(e); toast(f.name + ': ' + e.message, 'warn', 8000); }
   }
   renderMain();
+}
+// Let Mya pick which projects to bring in, and whether a same-named project gets merged or kept separate.
+async function importChooser(fileName, found) {
+  const existing = (await db.all('projects')).filter(p => !p.deleted);
+  const norm = s => (s || '').trim().toLowerCase().replace(/\s+/g, '');
+  const rows = found.items.map(it => {
+    const match = existing.find(p => norm(p.title) === norm(it.title));
+    const cb = h('input', { type: 'checkbox', checked: true, style: { width: '18px', height: '18px' } });
+    const sel = h('select', { style: { maxWidth: '100%' } },
+      h('option', { value: 'new' }, 'Add as its own project'),
+      ...existing.map(p => h('option', { value: p.id, selected: match && match.id === p.id }, 'Add into “' + p.title + '”')));
+    return { it, cb, sel, el: h('div', { class: 'snap-row', style: { flexWrap: 'wrap' } }, cb,
+      h('div', { class: 'grow' }, h('div', {}, h('b', {}, it.title)), h('div', { class: 'muted small' }, `${it.words.toLocaleString()} words${match ? ' · a project with this name is already in DraftStar' : ''}`)),
+      sel) };
+  });
+  return new Promise(res => {
+    let done = false;
+    modal({
+      title: `Import from ${found.kind}`,
+      body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+        h('p', { class: 'muted small', style: { margin: 0 } }, 'Untick anything you don’t want. “Add into” puts the books next to the ones already there. If a book has the same name, the new one gets “(' + found.kind + ')” added so you can compare and delete the one you don’t need. Nothing already in DraftStar is changed.'),
+        ...rows.map(r => r.el)),
+      buttons: [
+        { label: 'Cancel', cls: 'ghost' },
+        { label: 'Import', cls: 'primary', onClick: async () => {
+          done = true;
+          let n = 0, w = 0;
+          for (const r of rows) {
+            if (!r.cb.checked) continue;
+            const target = r.sel.value === 'new' ? null : r.sel.value;
+            const result = await saveBuilt(r.it.build(), target);
+            n++; w += result.words;
+          }
+          toast(`Imported ${n} project${n === 1 ? '' : 's'} (${w.toLocaleString()} words).`, '', 6000);
+          if (S.project) await openProject(S.project.id); else renderMain();
+          res();
+        } },
+      ],
+      onClose: () => { if (!done) res(); },
+    });
+  });
 }
 
 // ---- folder page (no typing here — folders hold scenes)
@@ -867,7 +908,7 @@ function renderCardView(key) {
 // ---------------------------------------------------------------- timeline
 function renderTimeline() {
   const events = S.cards.filter(c => c.color === model.TIMELINE);
-  const dated = events.filter(c => c.when).sort((a, b) => compareWhen(a.when, b.when));
+  const dated = events.filter(c => c.when).sort((a, b) => ((a.order ?? 1e9) - (b.order ?? 1e9)) || compareWhen(a.when, b.when));
   const undated = events.filter(c => !c.when);
   const tl = h('div', { class: 'tl' });
   for (const c of dated) tl.append(h('div', { class: 'tl-item' }, h('div', { class: 'tl-date' }, c.when), cardEl(c)));

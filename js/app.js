@@ -540,7 +540,10 @@ function renderEditor(n) {
   editing.el = ed;
   loadEditorContent();
   const cmd = (c) => (e) => { e.preventDefault(); ed.focus(); document.execCommand(c); onEdit(); updateToolbar(); };
-  const sizeBtn = h('button', { class: 'tbtn', title: 'Text size', onmousedown: e => e.preventDefault(), onclick: (e) => sizeMenu(e.currentTarget) }, h('span', { style: { fontSize: '13px' } }, 'A'), h('span', { style: { fontSize: '18px' } }, 'A'));
+  // text size is a per-device reading preference, not formatting
+  const sizeBtn = h('span', { style: { display: 'inline-flex' } },
+    h('button', { class: 'tbtn', title: 'Smaller text on this device', onmousedown: e => e.preventDefault(), onclick: () => screenSize(-1) }, h('span', { style: { fontSize: '12px' } }, 'A−')),
+    h('button', { class: 'tbtn', title: 'Bigger text on this device', onmousedown: e => e.preventDefault(), onclick: () => screenSize(+1) }, h('span', { style: { fontSize: '17px' } }, 'A+')));
   const bar = h('div', { class: 'topbar' },
     h('div', { class: 'tgroup' },
       h('button', { class: 'tbtn fmt-b', title: 'Bold (Ctrl+B)', onmousedown: cmd('bold') }, h('b', {}, 'B')),

@@ -6,6 +6,7 @@ import { h, $, countWords, cleanHtml, escapeHtml, fmtDate, todayKey, debounce, d
 import { icon, toast, modal, closeAllModals, confirmBox, promptBox, menu } from './ui.js';
 import { buildDocx, buildTxt, exportItems } from './export.js';
 import { readImport, saveBuilt } from './import.js';
+import * as backup from './backup.js';
 
 const isPhone = () => matchMedia('(max-width: 820px)').matches;
 
@@ -30,6 +31,7 @@ async function boot() {
   sync.onStatus(st => { renderRail(st); const n = document.querySelector('.sync-note'); if (n) n.textContent = st.message; });
   sync.onApplied(onSyncApplied);
   if (sync.state.connected) setTimeout(() => runSync(false), 300); // check Drive before trusting this device's copy
+  setTimeout(checkWeeklyBackup, 5000); setInterval(checkWeeklyBackup, 60 * 60 * 1000);
   window.addEventListener('pagehide', flushEditor);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushEditor(); });
   document.addEventListener('keydown', onKeys);
@@ -1028,6 +1030,46 @@ async function backupProject(id) {
   const data = { format: 'draftstar-backup', version: 1, savedAt: Date.now(), project, nodes, cards };
   download(safeName(project.title) + ' ' + todayKey() + '.draftstar', new Blob([JSON.stringify(data)], { type: 'application/json' }));
 }
+// ---- weekly folder backup (computer only)
+let backupNagShown = false;
+async function checkWeeklyBackup() {
+  if (!backup.supported() || !(await backup.isDue())) return;
+  flushEditor(); await saving;
+  const perm = await backup.permission(false);
+  if (perm === 'granted') return doFolderBackup(false);
+  if (perm === 'prompt' && !backupNagShown) {
+    backupNagShown = true;
+    const t = h('div', { class: 'toast', style: { display: 'flex', gap: '10px', alignItems: 'center' } },
+      h('span', {}, 'Your weekly backup is due.'),
+      h('button', { class: 'btn primary', onclick: async () => { t.remove(); if (await backup.permission(true) === 'granted') doFolderBackup(true); else toast('Backup skipped: DraftStar wasn’t allowed to use the folder.', 'warn', 6000); } }, 'Back up now'),
+      h('button', { class: 'btn ghost', onclick: () => t.remove() }, 'Later'));
+    document.getElementById('toast-root').append(t);
+  }
+}
+async function doFolderBackup(loud) {
+  try {
+    flushEditor(); await saving;
+    const r = await backup.runBackup();
+    toast(`Weekly backup saved: ${r.projects} project(s) in “${r.folder}”.`, '', loud ? 6000 : 4000);
+  } catch (e) { console.error(e); toast('Weekly backup failed: ' + e.message, 'warn', 8000); }
+}
+function backupSettings() {
+  const box = h('div', {}, h('label', {}, 'Weekly backup to a folder on this computer'));
+  if (!backup.supported()) { box.append(h('div', { class: 'muted small' }, 'Works in Chrome or Edge on a computer. Your phone is covered by Google Drive sync.')); return box; }
+  const info = h('div', { class: 'muted small', style: { marginBottom: '6px' } }, 'Loading…');
+  const btns = h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } });
+  box.append(info, btns);
+  const draw = async () => {
+    const st = await backup.status();
+    info.textContent = st.handle ? `Folder: “${st.name}”. Last backup: ${st.last ? fmtDate(st.last) : 'not yet'}. Runs once a week when DraftStar is open, and keeps the last 8.` : 'Pick a folder (for example one inside your OneDrive folder) and DraftStar will save a copy of every project there once a week, plus a Word file of each book.';
+    btns.replaceChildren(
+      h('button', { class: 'btn', onclick: async () => { try { await backup.chooseFolder(); await doFolderBackup(true); draw(); } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'warn'); } } }, st.handle ? 'Change folder' : 'Choose folder'),
+      st.handle ? h('button', { class: 'btn', onclick: async () => { if (await backup.permission(true) === 'granted') { await doFolderBackup(true); draw(); } } }, 'Back up now') : null);
+  };
+  draw();
+  return box;
+}
+
 async function restoreBackup(file) {
   const data = JSON.parse(await file.text());
   if (data.format !== 'draftstar-backup') throw new Error('Not a DraftStar backup file.');
@@ -1073,6 +1115,7 @@ function openSettings() {
       renderAll();
     };
   }
+  parts.push(backupSettings());
   parts.push(h('p', { class: 'muted small' }, 'DraftStar · your writing is stored on this device first.'));
   const m = modal({ title: 'Settings', body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px' } }, parts), buttons: [{ label: 'Done', cls: 'primary', onClick: () => save && save() }] });
 }

@@ -37,3 +37,8 @@ mkdir -p /tmp/mwtest && cd /tmp/mwtest && npm i playwright-core@1
 
 ## Files
 index.html, css/app.css, js/app.js (UI), js/db.js (IndexedDB + snapshots), js/model.js, js/util.js, js/ui.js (icons/modals/menus), js/export.js (docx/txt), js/import.js (wm4), js/sync.js (stub), sw.js, manifest.webmanifest, icons/.
+
+## Later additions (2026-12-12)
+- Text size = per-device A−/A+ (localStorage `draftstar-textsize`), no inline size formatting in the toolbar.
+- Phone: info bar hides while the keyboard is up (`body.typing`, keyboard detected via visualViewport shrink).
+- Weekly folder backup (`js/backup.js`, desktop Chrome/Edge only): Settings → choose folder (e.g. inside OneDrive). Writes `DraftStar backup YYYY-MM-DD/` with one `.draftstar` per project + a `.docx` per book; keeps 8. Runs on open/hourly when >7 days; if folder permission lapsed, shows a "Back up now" toast (needs a tap). Tested with OPFS stand-in.

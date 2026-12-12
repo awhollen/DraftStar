@@ -271,6 +271,7 @@ export async function init() {
   state.connected = !!(await db.kvGet('driveConnected', false));
   state.lastSync = await db.kvGet('lastSync', null);
   await refreshPending();
+  if (await clientId()) loadGis().catch(() => {}); // preload so the sign-in popup opens right on tap
   db.onChange(debounced);
   clearInterval(timer);
   timer = setInterval(() => { if (state.connected) syncNow(); else emit(); }, (CONFIG.autoSyncMinutes || 5) * 60 * 1000);

@@ -49,3 +49,9 @@ index.html, css/app.css, js/app.js (UI), js/db.js (IndexedDB + snapshots), js/mo
 - Story calendar is now days/week, weeks/month, months/year (defaults 5/6/12), optional comma-separated day/week/month names, and a shortest-day DD/MM that drives Winter/Spring/Summer/Autumn.
 - Dates show as DD/MM/YY (toolbar) and "DD/MM/YY · DayName, week N, MonthName · Season" in the date dialog. Nudges: ±1 day, +1 week, +1 month, +1 year.
 - Logic in js/calendar.js (norm, label, season); setup UI in app.js calendarSetup(). Old month-list calendars still load; re-save to switch.
+
+## Timeline v2 (dated scenes)
+- With a story calendar set, Timeline groups everything by day: timeline cards with a story date (card.day, set in the card dialog via pickDayDialog) plus every scene's effective date (own or carried over, shown ↳ italic), grouped per book with a per-book color (BOOK_HUES by top-level folder index).
+- Top strip shows each book's first–last date as a bar; tapping a book hides/shows it (localStorage draftstar-tl-hidden-<projectId>, per device).
+- Cards with only a written `when` stay in an "Events without a story date" list below. No calendar → old list plus a setup hint.
+- pickDayDialog() is the shared date picker (scenes + cards). Cache v14. Test: /tmp/mwtest/t13.mjs.

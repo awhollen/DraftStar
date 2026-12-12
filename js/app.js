@@ -734,46 +734,62 @@ function dateButton(n) {
   return h('button', { class: 'tbtn date-btn', title: e?.from ? 'Date carried over from “' + e.from.title + '”. Tap to set this scene\'s date' : 'Scene date', onclick: () => dateDialog(n), style: { gap: '6px', display: 'inline-flex', alignItems: 'center', opacity: e?.from ? .7 : 1 } },
     icon('calendar'), txt ? h('span', { class: 'hide-phone small' }, txt) : null);
 }
+// Generic story-date picker. Resolves {day, time} on Save, 'clear' on Clear, or null if closed.
+function pickDayDialog({ title, day, time = '', showTime = true, note = null, canClear = false, foot = null }) {
+  const c = S.project.calendar;
+  if (day == null) day = c.type === 'real' ? Math.floor(Date.now() / 86400000) : 0;
+  return new Promise(res => {
+    let result = null;
+    const timeIn = h('input', { value: time || '', placeholder: 'optional, e.g. late evening', style: { width: '100%' } });
+    const label = h('div', { style: { fontWeight: '600', fontSize: '17px' } });
+    const pick = h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
+    const drawPick = () => {
+      label.textContent = cal.label(c, day);
+      if (c.type === 'real') {
+        const inp = h('input', { type: 'date', value: cal.toISO(day), onchange: () => { if (inp.value) { day = cal.fromISO(inp.value); label.textContent = cal.label(c, day); } } });
+        pick.replaceChildren(inp);
+      } else {
+        const p = cal.parts(c, day);
+        const dIn = h('input', { type: 'number', min: '1', value: p.date, style: { width: '70px' }, title: 'Day' });
+        const mSel = h('select', {}, c.months.map((m, i) => h('option', { value: i, selected: i === p.month }, String(i + 1).padStart(2, '0') + (m.name ? ' ' + m.name : ''))));
+        const yIn = h('input', { type: 'number', value: p.year, style: { width: '90px' }, title: 'Year' });
+        const upd = () => { day = cal.fromParts(c, parseInt(yIn.value, 10) || 1, parseInt(mSel.value, 10), parseInt(dIn.value, 10) || 1); label.textContent = cal.label(c, day); };
+        [dIn, mSel, yIn].forEach(x => x.addEventListener('change', upd));
+        pick.replaceChildren(dIn, h('span', { style: { alignSelf: 'center' } }, '/'), mSel, h('span', { style: { alignSelf: 'center' } }, '/'), yIn);
+      }
+    };
+    drawPick();
+    const nudge = (txt, fn) => h('button', { class: 'btn ghost', onclick: () => { day = fn(day); drawPick(); } }, txt);
+    const wk = cal.weekLength(c);
+    modal({
+      title,
+      body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+        note ? h('div', { class: 'muted small' }, note) : null,
+        label, pick,
+        h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+          nudge('−1 day', d => d - 1), nudge('+1 day', d => d + 1), nudge(`+1 week`, d => d + wk), nudge('+1 month', d => cal.addMonths(c, d, 1)), nudge('+1 year', d => cal.addMonths(c, d, c.type === 'real' ? 12 : (c.monthsPerYear || c.months.length)))),
+        showTime ? h('div', {}, h('label', {}, 'Time of day'), timeIn) : null,
+        foot ? h('div', { class: 'muted small' }, foot) : null),
+      buttons: [
+        canClear ? { label: 'Clear date', cls: 'ghost', onClick: () => { result = 'clear'; } } : null,
+        { label: 'Save', cls: 'primary', onClick: () => { result = { day, time: timeIn.value.trim() }; } },
+      ].filter(Boolean),
+      onClose: () => res(result),
+    });
+  });
+}
 async function dateDialog(n) {
   if (!S.project.calendar) { const ok = await calendarSetup(); if (!ok) return; }
-  const c = S.project.calendar;
   const e = effectiveDate(n);
-  let day = e ? e.day : (c.type === 'real' ? Math.floor(Date.now() / 86400000) : 0);
-  const time = h('input', { value: n.time || '', placeholder: 'optional, e.g. late evening', style: { width: '100%' } });
-  const label = h('div', { style: { fontWeight: '600', fontSize: '17px' } });
-  const pick = h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
-  const drawPick = () => {
-    label.textContent = cal.label(c, day);
-    if (c.type === 'real') {
-      const inp = h('input', { type: 'date', value: cal.toISO(day), onchange: () => { if (inp.value) { day = cal.fromISO(inp.value); label.textContent = cal.label(c, day); } } });
-      pick.replaceChildren(inp);
-    } else {
-      const p = cal.parts(c, day);
-      const dIn = h('input', { type: 'number', min: '1', value: p.date, style: { width: '70px' }, title: 'Day' });
-      const mSel = h('select', {}, c.months.map((m, i) => h('option', { value: i, selected: i === p.month }, String(i + 1).padStart(2, '0') + (m.name ? ' ' + m.name : ''))));
-      const yIn = h('input', { type: 'number', value: p.year, style: { width: '90px' }, title: 'Year' });
-      const upd = () => { day = cal.fromParts(c, parseInt(yIn.value, 10) || 1, parseInt(mSel.value, 10), parseInt(dIn.value, 10) || 1); label.textContent = cal.label(c, day); };
-      [dIn, mSel, yIn].forEach(x => x.addEventListener('change', upd));
-      pick.replaceChildren(dIn, h('span', { style: { alignSelf: 'center' } }, '/'), mSel, h('span', { style: { alignSelf: 'center' } }, '/'), yIn);
-    }
-  };
-  drawPick();
-  const nudge = (txt, fn) => h('button', { class: 'btn ghost', onclick: () => { day = fn(day); drawPick(); } }, txt);
-  const wk = cal.weekLength(c);
-  const m = modal({
-    title: 'Date: ' + n.title,
-    body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
-      e?.from && n.day == null ? h('div', { class: 'muted small' }, `Right now this scene uses the date from “${e.from.title}”. Push it forward or pick a date, then Save.`) : null,
-      label, pick,
-      h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
-        nudge('−1 day', d => d - 1), nudge('+1 day', d => d + 1), nudge(`+1 week`, d => d + wk), nudge('+1 month', d => cal.addMonths(c, d, 1)), nudge('+1 year', d => cal.addMonths(c, d, c.type === 'real' ? 12 : (c.monthsPerYear || c.months.length)))),
-      h('div', {}, h('label', {}, 'Time of day'), time),
-      h('div', { class: 'muted small' }, 'Scenes after this one with no date of their own will show this date too, until you change one.')),
-    buttons: [
-      n.day != null ? { label: 'Clear date', cls: 'ghost', onClick: async () => { delete n.day; delete n.time; await saveNode(n); renderMain(); } } : null,
-      { label: 'Save', cls: 'primary', onClick: async () => { flushEditor(); await saving; n.day = day; n.time = time.value.trim(); await saveNode(n); renderMain(); } },
-    ].filter(Boolean),
+  const r = await pickDayDialog({
+    title: 'Date: ' + n.title, day: e ? e.day : null, time: n.time || '', canClear: n.day != null,
+    note: e?.from && n.day == null ? `Right now this scene uses the date from “${e.from.title}”. Push it forward or pick a date, then Save.` : null,
+    foot: 'Scenes after this one with no date of their own will show this date too, until you change one.',
   });
+  if (!r) return;
+  flushEditor(); await saving;
+  if (r === 'clear') { delete n.day; delete n.time; } else { n.day = r.day; n.time = r.time; }
+  await saveNode(n); renderMain();
 }
 function calendarSetup() {
   return new Promise(res => {
@@ -942,7 +958,17 @@ function cardDialog(c, isNew = false) {
   const body = h('div', { class: 'mini-editor', contenteditable: 'true', html: c.body || '' });
   body.addEventListener('paste', e => { e.preventDefault(); const t = e.clipboardData.getData('text/html'); document.execCommand('insertHTML', false, t ? cleanHtml(t) : escapeHtml(e.clipboardData.getData('text/plain')).replace(/\n/g, '<br>')); });
   const when = h('input', { value: c.when || '', placeholder: 'e.g. 2026-03-14, Day 3, or Year 2 Spring', style: { width: '100%' } });
-  const whenWrap = h('div', {}, h('label', {}, 'Date on the timeline (sorts by this)'), when);
+  let cday = c.day ?? null;
+  const dayBtn = h('button', { class: 'btn ghost', style: { display: 'inline-flex', gap: '6px', alignItems: 'center' } });
+  const drawDay = () => dayBtn.replaceChildren(icon('calendar'), cday != null && S.project.calendar ? cal.label(S.project.calendar, cday) : 'Set story date');
+  dayBtn.onclick = async () => {
+    if (!S.project.calendar) { const ok = await calendarSetup(); if (!ok) return; }
+    const r = await pickDayDialog({ title: 'Story date: ' + (title.value.trim() || 'event'), day: cday, showTime: false, canClear: cday != null, foot: 'Puts this event on the timeline next to the scenes set on the same day.' });
+    if (!r) return; cday = r === 'clear' ? null : r.day; drawDay();
+  };
+  drawDay();
+  const whenWrap = h('div', {}, h('label', {}, 'Story date'), dayBtn,
+    h('label', { style: { marginTop: '10px' } }, 'Written date (optional, e.g. “Day 3” or “Year 2 Spring”)'), when);
   const labels = h('input', { value: (c.labels || []).join(', '), placeholder: 'optional tags, comma separated', style: { width: '100%' } });
   let color = c.color;
   const pick = h('div', { class: 'colorpick' });
@@ -950,7 +976,7 @@ function cardDialog(c, isNew = false) {
     pick.replaceChildren(...[...S.project.colors.map(x => x.key), model.TIMELINE].map(k => h('button', { class: k === color ? 'on' : '', title: colorName(k), style: { background: colorHex(k) }, onclick: () => { color = k; drawPick(); whenWrap.hidden = false; } })));
   };
   drawPick();
-  whenWrap.hidden = !(c.color === model.TIMELINE || c.when);
+  whenWrap.hidden = !(c.color === model.TIMELINE || c.when || c.day != null);
   const fmt = (cmd) => h('button', { class: 'tbtn', onmousedown: (e) => { e.preventDefault(); document.execCommand(cmd); } }, cmd === 'bold' ? h('b', {}, 'B') : cmd === 'italic' ? h('i', {}, 'I') : h('u', {}, 'U'));
   const linksBox = h('div', { class: 'chips' });
   const drawLinks = () => {
@@ -964,9 +990,10 @@ function cardDialog(c, isNew = false) {
   drawLinks();
   const commit = async () => {
     const next = { title: title.value.trim(), body: cleanHtml(body.innerHTML), when: when.value.trim(), color, labels: labels.value.split(',').map(s => s.trim()).filter(Boolean) };
-    const changed = next.title !== c.title || next.body !== (c.body || '') || next.when !== (c.when || '') || next.color !== c.color || next.labels.join(',') !== (c.labels || []).join(',');
+    const changed = next.title !== c.title || next.body !== (c.body || '') || next.when !== (c.when || '') || next.color !== c.color || next.labels.join(',') !== (c.labels || []).join(',') || cday !== (c.day ?? null);
     if (!changed) return;
     Object.assign(c, next);
+    if (cday == null) delete c.day; else c.day = cday;
     await saveCard(c);
     renderRail(); renderNotes(); renderBinder(); if (S.view !== 'node') renderMain();
   };
@@ -1032,21 +1059,89 @@ function renderCardView(key) {
 }
 
 // ---------------------------------------------------------------- timeline
+const BOOK_HUES = ['#e8739f', '#5b9bd5', '#e0a03c', '#4fb39a', '#a77bd9', '#d9604c', '#3fb0c9', '#9bbd4a', '#c46fc4', '#7f8fa6'];
+function timelineBooks() { return childrenOf(null).filter(n => n.type === 'folder'); }
+function bookHue(book) { const i = timelineBooks().findIndex(b => b.id === book?.id); return i < 0 ? '#888' : BOOK_HUES[i % BOOK_HUES.length]; }
+function tlHiddenKey() { return 'draftstar-tl-hidden-' + S.project.id; }
+function tlHidden() { try { return new Set(JSON.parse(localStorage.getItem(tlHiddenKey()) || '[]')); } catch { return new Set(); } }
+
 function renderTimeline() {
+  const calx = S.project.calendar;
   const events = S.cards.filter(c => c.color === model.TIMELINE);
-  const dated = events.filter(c => c.when).sort((a, b) => ((a.order ?? 1e9) - (b.order ?? 1e9)) || compareWhen(a.when, b.when));
-  const undated = events.filter(c => !c.when);
-  const tl = h('div', { class: 'tl' });
-  for (const c of dated) tl.append(h('div', { class: 'tl-item' }, h('div', { class: 'tl-date' }, c.when), cardEl(c)));
-  if (!events.length) tl.append(h('div', { class: 'empty' }, 'No timeline events yet. Add one, give it a date, and link it to scenes.'));
-  if (undated.length) {
-    tl.append(h('div', { class: 'tl-nodate' }, 'No date yet'));
-    for (const c of undated) tl.append(h('div', { class: 'tl-item' }, cardEl(c)));
+  const head = h('div', { class: 'cv-head' }, h('span', { class: 'swatch', style: { background: model.TIMELINE_HEX } }), h('h2', { style: { margin: 0 } }, 'Timeline'), h('span', { class: 'grow' }),
+    h('button', { class: 'btn primary', onclick: () => newCard(model.TIMELINE) }, '+ New event'));
+  const wrap = h('div', { class: 'cardview' }, head);
+
+  // events that only have a written date (or none) keep the old list layout
+  const loose = events.filter(c => c.day == null || !calx);
+  const looseList = () => {
+    const tl = h('div', { class: 'tl' });
+    const dated = loose.filter(c => c.when).sort((a, b) => ((a.order ?? 1e9) - (b.order ?? 1e9)) || compareWhen(a.when, b.when));
+    const undated = loose.filter(c => !c.when);
+    for (const c of dated) tl.append(h('div', { class: 'tl-item' }, h('div', { class: 'tl-date' }, c.when), cardEl(c)));
+    if (undated.length) { tl.append(h('div', { class: 'tl-nodate' }, 'No date yet')); for (const c of undated) tl.append(h('div', { class: 'tl-item' }, cardEl(c))); }
+    return tl;
+  };
+
+  if (!calx) {
+    wrap.append(h('div', { class: 'tl-hint' }, 'Give your scenes dates (the 📅 button on any scene) and they will show up here, grouped by day across all your books. ',
+      h('button', { class: 'btn ghost', onclick: async () => { if (await calendarSetup()) renderMain(); } }, 'Set up story calendar')));
+    if (!events.length) wrap.append(h('div', { class: 'empty' }, 'No timeline events yet.'));
+    else wrap.append(looseList());
+    return h('div', { class: 'scroll' }, wrap);
   }
-  return h('div', { class: 'scroll' }, h('div', { class: 'cardview' },
-    h('div', { class: 'cv-head' }, h('span', { class: 'swatch', style: { background: model.TIMELINE_HEX } }), h('h2', { style: { margin: 0 } }, 'Timeline'), h('span', { class: 'grow' }),
-      h('button', { class: 'btn primary', onclick: () => newCard(model.TIMELINE) }, '+ New event')),
-    tl));
+
+  // gather dated scenes (own or carried-over date), in binder order
+  const hidden = tlHidden();
+  const books = timelineBooks();
+  const byDay = new Map();
+  const add = (day, item) => { if (!byDay.has(day)) byDay.set(day, { cards: [], scenes: [] }); byDay.get(day)[item.card ? 'cards' : 'scenes'].push(item); };
+  const spans = [];
+  for (const b of books) {
+    let lo = null, hi = null, last = null, own = 0;
+    const walk = (id) => { for (const c of childrenOf(id)) { if (c.type === 'scene') {
+      if (c.day != null) { last = c.day; own++; }
+      if (last == null) continue;
+      lo = lo == null ? last : Math.min(lo, last); hi = hi == null ? last : Math.max(hi, last);
+      if (!hidden.has(b.id)) add(last, { scene: c, book: b, inherited: c.day == null, time: c.day != null ? c.time : '' });
+    } else walk(c.id); } };
+    walk(b.id);
+    if (lo != null) spans.push({ book: b, lo, hi, own });
+  }
+  for (const c of events) if (c.day != null) add(c.day, { card: c });
+
+  // book chips + span bars
+  if (spans.length) {
+    const min = Math.min(...spans.map(x => x.lo)), max = Math.max(...spans.map(x => x.hi));
+    const range = Math.max(1, max - min + 1);
+    const short = d => cal.label(calx, d, { short: true });
+    const toggle = (b) => { const hs = tlHidden(); hs.has(b.id) ? hs.delete(b.id) : hs.add(b.id); localStorage.setItem(tlHiddenKey(), JSON.stringify([...hs])); renderMain(); };
+    wrap.append(h('div', { class: 'tl-spans' },
+      h('div', { class: 'muted small', style: { marginBottom: '6px' } }, 'Books in this story’s time. Tap a book to hide or show its scenes.'),
+      spans.map(sp => h('div', { class: 'tl-span' + (hidden.has(sp.book.id) ? ' off' : ''), onclick: () => toggle(sp.book), title: hidden.has(sp.book.id) ? 'Show this book' : 'Hide this book' },
+        h('div', { class: 'tl-span-name' }, h('span', { class: 'bdot', style: { background: bookHue(sp.book) } }), sp.book.title),
+        h('div', { class: 'tl-span-track' }, h('div', { class: 'tl-span-bar', style: { background: bookHue(sp.book), left: ((sp.lo - min) / range * 100) + '%', width: Math.max(1.5, (sp.hi - sp.lo + 1) / range * 100) + '%' } })),
+        h('div', { class: 'tl-span-dates muted small' }, sp.lo === sp.hi ? short(sp.lo) : short(sp.lo) + ' – ' + short(sp.hi))))));
+  }
+
+  const days = [...byDay.keys()].sort((a, b) => a - b);
+  const tl = h('div', { class: 'tl' });
+  if (!days.length) tl.append(h('div', { class: 'empty' }, 'Nothing dated yet. Tap the 📅 button on a scene to give it a date, or set a story date on a timeline card.'));
+  for (const d of days) {
+    const g = byDay.get(d);
+    const groups = [];
+    for (const it of g.scenes) { let gr = groups.find(x => x.book === it.book); if (!gr) groups.push(gr = { book: it.book, items: [] }); gr.items.push(it); }
+    tl.append(h('div', { class: 'tl-item' },
+      h('div', { class: 'tl-date' }, cal.label(calx, d)),
+      g.cards.map(x => cardEl(x.card)),
+      groups.map(gr => h('div', { class: 'tl-book', style: { '--bk': bookHue(gr.book) } },
+        h('div', { class: 'tl-book-name' }, gr.book.title),
+        h('div', { class: 'tl-scenes' }, gr.items.map(it => h('button', { class: 'chip tl-scene' + (it.inherited ? ' inh' : ''), title: (it.inherited ? 'Carries the date of the scene before it. ' : '') + pathOf(it.scene).join(' › '), onclick: () => openNode(it.scene.id) },
+          (it.inherited ? '↳ ' : '') + it.scene.title + (it.time ? ' · ' + it.time : ''))))))));
+  }
+  wrap.append(tl);
+  if (loose.length) { wrap.append(h('h3', { class: 'tl-loose-h' }, 'Events without a story date')); wrap.append(looseList()); }
+  return h('div', { class: 'scroll' }, wrap);
 }
 
 // ---------------------------------------------------------------- search

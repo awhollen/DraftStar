@@ -285,7 +285,8 @@ export async function init() {
   db.onChange(debounced);
   clearInterval(timer);
   timer = setInterval(() => { if (state.connected) syncNow(); else emit(); }, (CONFIG.autoSyncMinutes || 5) * 60 * 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.connected) syncNow(); });
+  // sync when you come back to the app AND when you leave it, so the other device finds your latest words
+  document.addEventListener('visibilitychange', () => { if (state.connected) setTimeout(() => syncNow(), document.hidden ? 400 : 0); });
   window.addEventListener('online', () => { if (state.connected) syncNow(); });
   window.addEventListener('offline', () => { state.status = 'offline'; emit(); });
 }

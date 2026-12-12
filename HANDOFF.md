@@ -1,7 +1,7 @@
 # DraftStar — handoff note (read this first in a new session)
 
 Mya's own novel-drafting app, replacing Wavemaker 3. Android phone + computer. Plain HTML/CSS/JS, no build step.
-Code lives here: `/mnt/project-files/draftstar-app/` (no git repo yet — ask Mya before creating one).
+Working copy: `/mnt/project-files/draftstar-app/`; repo github.com/awhollen/DraftStar (clone to /home/user/draftstar, copy files over, never commit screenshots/manuscripts).
 Her manuscripts are PRIVATE: never commit .wm4 files or exported text to any repo. Sample files: `/mnt/project-files/uploads/` or chat uploads.
 
 ## Status (2026-12-12)
@@ -20,16 +20,9 @@ Her manuscripts are PRIVATE: never commit .wm4 files or exported text to any rep
 - DraftStar backup (.draftstar JSON) download + restore (restores as a copy, never overwrites).
 - Local conflict safety: if a scene changed elsewhere (other tab) while you typed, your text is kept as a "conflict copy" sibling. Same idea will be used for Drive.
 
-**Part 2 — NOT STARTED: Google Drive sync** (`js/sync.js` is a stub with the interface).
-Design:
-- Records carry `id, rev, updatedAt, dirty` (see `db.save`). Deletes are tombstones (`deleted: true`).
-- Drive layout: app folder (scope `drive.file`, Google Identity Services token client, no backend). One JSON file per project (`draftstar-<projectId>.json`) containing all records + a `manifest` per record `{id, rev, updatedAt, device}`. Use Drive file `version`/`headRevisionId` + `If-Match`-style check (re-read before write) to avoid races.
-- Pull first, then push. Per record: remote newer & local not dirty → take remote. Local dirty & remote unchanged since last sync (`lastSyncedRev` per record) → push local. Both changed → keep both (conflict copy for scenes, newest-wins for cards/projects but log it) and show a banner. NEVER replace a dirty local record silently.
-- Every 5 min auto + Sync button + on app open + on visibility return. Status light on rail (`sync.state`: connected/status/pending/lastSync).
-- Show "last synced 2 min ago" and a big warning if the phone hasn't synced since the other device wrote.
-- Needs from Mya: a Google Cloud OAuth Client ID (Web) with the hosted URL as authorized origin; app in "Testing" with her as test user. Walk her through step by step.
+**Part 2 — sync BUILT, tested with a fake Drive (two devices):** `js/sync.js`. Stale device reopens → pulls newer text first; both devices edit same scene → both kept (conflict copy); cards/new items travel both ways. Bug fixed: `db.save` now keeps the stored `baseStamp` (in-memory copies used to wipe it → false conflicts). NOT yet tested against real Google Drive: needs Mya's OAuth Client ID (paste in the cloud button panel, or set `js/config.js`). Drive scope `drive.file`, folder "DraftStar", one `<title>.draftstar.json` per project tagged with appProperties `{draftstar:'1', projectId}`.
 
-**Part 3 — NOT STARTED: hosting.** Suggested GitHub Pages (public repo, code only). Needs Mya's OK + GitHub connection. Then install on Android via Chrome → "Add to Home screen / Install app".
+**Part 3 — hosting:** code pushed to github.com/awhollen/DraftStar (branch main). Mya must enable Pages (Settings → Pages → Deploy from branch → main / root). URL: https://awhollen.github.io/DraftStar/ . Then Google Cloud setup with authorized JavaScript origin `https://awhollen.github.io`.
 
 **Also pending:** Wavemaker 3 import — need a sample WM3 export from Mya (wmproj/wmprox or "Download Database" JSON). Mya will send the rest of her WM4 files later.
 

@@ -418,7 +418,7 @@ function renderLibrary() {
   const fileIn = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => doImport(fileIn.files) });
   wrap.append(h('div', { class: 'lib-actions' },
     h('button', { class: 'btn primary', onclick: newProject }, '+ New project'),
-    h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Import Wavemaker file or DraftStar backup'),
+    h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Import Word book, Wavemaker file or backup'),
     fileIn));
   const grid = h('div', { class: 'lib-grid' });
   wrap.append(grid);
@@ -472,13 +472,13 @@ async function importChooser(fileName, found) {
   const existing = (await db.all('projects')).filter(p => !p.deleted);
   const norm = s => (s || '').trim().toLowerCase().replace(/\s+/g, '');
   const rows = found.items.map(it => {
-    const match = existing.find(p => norm(p.title) === norm(it.title));
+    const match = found.book ? (S.project ? existing.find(p => p.id === S.project.id) : null) : existing.find(p => norm(p.title) === norm(it.title));
     const cb = h('input', { type: 'checkbox', checked: true, style: { width: '18px', height: '18px' } });
     const sel = h('select', { style: { maxWidth: '100%' } },
       h('option', { value: 'new' }, 'Add as its own project'),
       ...existing.map(p => h('option', { value: p.id, selected: match && match.id === p.id }, 'Add into “' + p.title + '”')));
     return { it, cb, sel, el: h('div', { class: 'snap-row', style: { flexWrap: 'wrap' } }, cb,
-      h('div', { class: 'grow' }, h('div', {}, h('b', {}, it.title)), h('div', { class: 'muted small' }, `${it.words.toLocaleString()} words${match ? ' · a project with this name is already in DraftStar' : ''}`)),
+      h('div', { class: 'grow' }, h('div', {}, h('b', {}, it.title)), h('div', { class: 'muted small' }, `${it.words.toLocaleString()} words${it.detail ? ' · ' + it.detail : ''}${match && !found.book ? ' · a project with this name is already in DraftStar' : ''}`)),
       sel) };
   });
   return new Promise(res => {
@@ -486,7 +486,8 @@ async function importChooser(fileName, found) {
     modal({
       title: `Import from ${found.kind}`,
       body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
-        h('p', { class: 'muted small', style: { margin: 0 } }, 'Untick anything you don’t want. “Add into” puts the books next to the ones already there. If a book has the same name, the new one gets “(' + found.kind + ')” added so you can compare and delete the one you don’t need. Nothing already in DraftStar is changed.'),
+        found.book ? h('p', { class: 'muted small', style: { margin: 0 } }, 'Each Heading 1 becomes a chapter and each Heading 2 becomes a scene named after it. Pick the project this book belongs in. You can rename the book afterward.') : null,
+        found.book ? null : h('p', { class: 'muted small', style: { margin: 0 } }, 'Untick anything you don’t want. “Add into” puts the books next to the ones already there. If a book has the same name, the new one gets “(' + found.kind + ')” added so you can compare and delete the one you don’t need. Nothing already in DraftStar is changed.'),
         ...rows.map(r => r.el)),
       buttons: [
         { label: 'Cancel', cls: 'ghost' },
@@ -496,7 +497,7 @@ async function importChooser(fileName, found) {
           for (const r of rows) {
             if (!r.cb.checked) continue;
             const target = r.sel.value === 'new' ? null : r.sel.value;
-            const result = await saveBuilt(r.it.build(), target);
+            const result = await saveBuilt(await r.it.build(), target);
             n++; w += result.words;
           }
           toast(`Imported ${n} project${n === 1 ? '' : 's'} (${w.toLocaleString()} words).`, '', 6000);
@@ -1311,6 +1312,7 @@ function openSettings() {
     parts.push(h('div', {}, h('label', {}, 'What each color means, and an optional short code for its button (e.g. Characters → CHAR)'), h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, colorInputs)));
     parts.push(h('div', {}, h('label', {}, 'Story calendar'), h('button', { class: 'btn', onclick: () => { m.close(); calendarSetup(); } }, p.calendar ? (p.calendar.type === 'real' ? 'Real-world calendar · change' : 'Fantasy calendar · edit') : 'Set up a calendar')));
     parts.push(h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+      h('button', { class: 'btn', onclick: () => { m.close(); const fi = h('input', { type: 'file', multiple: true, onchange: () => doImport(fi.files) }); fi.click(); } }, 'Import Word book (.docx)'),
       h('button', { class: 'btn', onclick: () => backupProject(p.id) }, 'Download backup'),
       h('button', { class: 'btn', onclick: () => { m.close(); trashDialog(); } }, 'Recently deleted'),
       h('button', { class: 'btn danger', onclick: async () => { m.close(); await deleteProject(); } }, 'Delete project')));

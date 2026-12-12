@@ -55,3 +55,7 @@ index.html, css/app.css, js/app.js (UI), js/db.js (IndexedDB + snapshots), js/mo
 - Top strip shows each book's first–last date as a bar; tapping a book hides/shows it (localStorage draftstar-tl-hidden-<projectId>, per device).
 - Cards with only a written `when` stay in an "Events without a story date" list below. No calendar → old list plus a setup hint.
 - pickDayDialog() is the shared date picker (scenes + cards). Cache v14. Test: /tmp/mwtest/t13.mjs.
+
+## Word (.docx) book import
+- js/docx-import.js: own zip reader (DecompressionStream deflate-raw) + DOMParser. Heading 1 → chapter folder, Heading 2 → scene titled by heading (POV character), Heading 3+ → bold paragraph, Title line at top skipped, text before the first H2 in a chapter → scene named after the chapter, text before any H1 → "Opening". Keeps bold/italic/underline. Book title = file name.
+- readImport() routes .docx there (kind 'Word', book:true); the chooser defaults to "Add into" the open project. Entry points: library Import button and Settings → "Import Word book (.docx)". Cache v15. Test: /tmp/mwtest/t14.mjs.

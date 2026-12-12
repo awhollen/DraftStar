@@ -12,6 +12,12 @@ const base = () => ({ createdAt: now(), updatedAt: now(), rev: 1, dirty: true })
 
 // Read a file and work out what it is. Returns {kind, items:[{title, words, build()}]}
 export async function readImport(file) {
+  if (/\.docx$/i.test(file.name)) {
+    const { buildDocx } = await import('./docx-import.js');
+    const b = await buildDocx(file);
+    const scenes = b.nodes.filter(n => n.type === 'scene').length;
+    return { kind: 'Word', book: true, items: [{ title: b.project.title, words: words(b), detail: `${b.chapters} chapters, ${scenes} scenes`, build: () => buildDocx(file) }] };
+  }
   const text = await file.text();
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('That file does not look like a Wavemaker file.'); }
@@ -25,7 +31,7 @@ export async function readImport(file) {
       items: data.projects.map(p => { const b = buildWm3(p); return { title: b.project.title, words: words(b), build: () => buildWm3(p) }; }),
     };
   }
-  throw new Error('Unrecognised file. DraftStar can import Wavemaker 4 (.wm4) and Wavemaker 3 (.wavemakerData) files.');
+  throw new Error('Unrecognised file. DraftStar can import Word (.docx), Wavemaker 4 (.wm4) and Wavemaker 3 (.wavemakerData) files.');
 }
 export const words = b => b.nodes.reduce((s, n) => s + (n.words || 0), 0);
 

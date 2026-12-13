@@ -250,7 +250,7 @@ button.chip:hover { border-color: var(--accent); }
 
 /* Unicorn Sprint */
 .sprint-slot:empty { display: none; }
-.sprint { position: relative; height: 150px; flex: none; border-bottom: 1px solid var(--line); overflow: hidden; transition: box-shadow .2s; }
+.sprint { position: relative; height: 150px; flex: none; border-top: 1px solid var(--line); overflow: hidden; transition: box-shadow .2s; }
 .sprint.danger { box-shadow: inset 0 0 0 2px #ff3b7a; }
 .sp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .sp-hud { position: absolute; top: 6px; left: 8px; padding: 3px 10px; border-radius: 12px; background: rgba(20,8,35,.45); color: #fff; font-size: 13px; text-shadow: 0 1px 3px rgba(0,0,0,.6); display: flex; gap: 8px; align-items: center; }
@@ -266,3 +266,5 @@ button.chip:hover { border-color: var(--accent); }
 .sp-row { display: flex; gap: 8px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
 .sp-opt { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; color: var(--fg); margin-right: 10px; }
 .tbtn.on { color: var(--accent); }
+
+.sp-dim { opacity: .75; font-size: 12px; }

@@ -55,7 +55,7 @@ function start({ slot, editor, nodeId, onEnd, opts }) {
     lastType: performance.now(), lastLen: editor.textContent.length,
     gap: 0.75, speed: 0, t: 0, scroll: 0, caught: 0, goalHit: false, warnBeep: 0, milestones: 0,
     particles: [], stars: Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random() * 0.62, s: Math.random() * 1.6 + 0.4, tw: Math.random() * 6 })),
-    raf: 0, last: performance.now(), paused: false, over: null,
+    raf: 0, last: performance.now(), paused: false, over: null, samples: [[0, 0]], best: 0,
   };
   attach(slot, editor);
   G.ro = new ResizeObserver(size); G.ro.observe(wrap);
@@ -118,6 +118,12 @@ function step(dt, now) {
   G.speed = Math.max(0, G.speed - dt * (idle > 1.5 ? 0.6 : 0.15));
   G.scroll += dt * (40 + G.speed * 260);
   G.danger = idle > G.lvl.grace || G.gap < 0.3;
+  // words-per-minute: "now" is the pace over the last minute (or since start), "avg" is the whole sprint
+  const last = G.samples[G.samples.length - 1];
+  if (G.elapsed - last[0] >= 1) { G.samples.push([G.elapsed, G.words]); while (G.samples.length > 2 && G.elapsed - G.samples[1][0] >= 60) G.samples.shift(); }
+  const s0 = G.samples[0], span = G.elapsed - s0[0];
+  G.wpm = span >= 5 ? Math.round((G.words - s0[1]) / span * 60) : 0;
+  if (G.elapsed >= 30) G.best = Math.max(G.best, G.wpm);
   if (G.danger && G.opts.sound && now - G.warnBeep > 1200) { G.warnBeep = now; sound('warn'); }
   for (const p of G.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 30 * dt; p.life -= dt; }
   G.particles = G.particles.filter(p => p.life > 0);
@@ -138,7 +144,8 @@ function hudText() {
   else if (G.opts.mode === 'words') goal = `${Math.max(0, G.opts.words - G.words).toLocaleString()} to go`;
   else goal = clock(t);
   const pct = G.opts.mode === 'minutes' ? G.elapsed / (G.opts.minutes * 60) : G.opts.mode === 'words' ? G.words / G.opts.words : 0;
-  G.hud.innerHTML = `<b>${G.words.toLocaleString()}</b> words · ${goal}${G.opts.mode !== 'endless' ? `<span class="sp-bar"><i style="width:${Math.min(100, pct * 100)}%"></i></span>` : ''}`;
+  const avg = G.elapsed >= 10 ? Math.round(G.words / G.elapsed * 60) : 0;
+  G.hud.innerHTML = `<b>${G.words.toLocaleString()}</b> words · ${goal} · <b>${G.wpm || 0}</b> wpm${avg ? ` <span class="sp-dim">(avg ${avg})</span>` : ''}${G.opts.mode !== 'endless' ? `<span class="sp-bar"><i style="width:${Math.min(100, pct * 100)}%"></i></span>` : ''}`;
 }
 
 function showOverlay() {
@@ -147,7 +154,7 @@ function showOverlay() {
   const close = () => ov.remove();
   if (G.over === 'goal') {
     ov.append(h('div', { class: 'sp-big' }, '🌈 You made it!'),
-      h('div', {}, `${G.words.toLocaleString()} words in ${G.elapsed < 90 ? Math.round(G.elapsed) + ' seconds' : Math.round(G.elapsed / 60) + ' minutes'}. They’re already saved in your scene.`),
+      h('div', {}, `${G.words.toLocaleString()} words in ${G.elapsed < 90 ? Math.round(G.elapsed) + ' seconds' : Math.round(G.elapsed / 60) + ' minutes'} · ${Math.round(G.words / Math.max(G.elapsed, 1) * 60)} wpm average${G.best ? `, best ${G.best}` : ''}. They’re already saved in your scene.`),
       h('div', { class: 'sp-btns' },
         h('button', { class: 'btn primary', onclick: () => finish('goal') }, 'Done'),
         h('button', { class: 'btn ghost', onclick: () => { close(); G.opts = { ...G.opts, mode: 'endless' }; resume(0.7); } }, 'Keep running')));

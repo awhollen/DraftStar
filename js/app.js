@@ -584,14 +584,14 @@ function renderEditor(n) {
     h('span', { class: 'saved-note' }, 'Saved'));
   setTimeout(() => updateStatus(), 0);
   if (sprint.active() && sprint.nodeId() === n.id) sprint.attach(slot, ed);
-  return [bar, slot, h('div', { class: 'scroll', onclick: (e) => { if (e.target.classList.contains('scroll') || e.target.classList.contains('page')) placeCaretAtEnd(ed); } }, h('div', { class: 'page' }, ed)), status];
+  return [bar, h('div', { class: 'scroll', onclick: (e) => { if (e.target.classList.contains('scroll') || e.target.classList.contains('page')) placeCaretAtEnd(ed); } }, h('div', { class: 'page' }, ed)), slot, status];
 }
 function sprintDone(r) {
   flushEditor();
   document.querySelector('.sprint-btn')?.classList.remove('on');
   if (r.why === 'left' && !r.words) return;
   const mins = r.minutes < 1.5 ? Math.round(r.minutes * 60) + ' sec' : Math.round(r.minutes) + ' min';
-  toast(`🦄 Sprint over: ${r.words.toLocaleString()} words in ${mins}${r.caught ? ` (caught ${r.caught}×)` : ''}. All saved in your scene.`, '', 7000);
+  toast(`🦄 Sprint over: ${r.words.toLocaleString()} words in ${mins}${r.minutes > 0.2 ? `, ${Math.round(r.words / r.minutes)} wpm` : ''}${r.caught ? ` (caught ${r.caught}×)` : ''}. All saved in your scene.`, '', 7000);
 }
 // keyboard is up when the editor has focus and the screen got much shorter
 let fullVH = 0;

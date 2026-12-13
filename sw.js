@@ -1,6 +1,6 @@
 // Offline support: try the network first (so updates arrive), fall back to the cached copy when offline.
 // This only caches the app's own files. Your writing lives in the device database, not here.
-const CACHE = 'draftstar-app-v17';
+const CACHE = 'draftstar-app-v18';
 const SHELL = ['./', 'js/docx-import.js', 'js/sprint.js', 'index.html', 'css/app.css', 'js/app.js', 'js/db.js', 'js/model.js', 'js/util.js', 'js/ui.js', 'js/export.js', 'js/import.js', 'js/sync.js', 'js/config.js', 'js/backup.js', 'js/calendar.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

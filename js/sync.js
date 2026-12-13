@@ -21,6 +21,7 @@ function describe() {
   const ago = state.lastSync ? timeAgo(state.lastSync) : null;
   if (!state.connected) return state.pending ? `Saved on this device. Google Drive not connected (${state.pending} unsynced changes).` : 'Saved on this device. Google Drive not connected.';
   if (state.status === 'syncing') return 'Syncing with Google Drive…';
+  if (state.status === 'needs-tap') return `Saved on this device. Sync is resting: tap anywhere outside the page to wake it${ago ? ` (last synced ${ago})` : ''}.`;
   if (state.status === 'error') return 'Sync problem: ' + (state.error || 'unknown') + '. Your work is safe on this device.' + (ago ? ` Last synced ${ago}.` : '');
   if (state.status === 'offline') return `Offline. Showing this device's copy${ago ? `, last synced ${ago}` : ''}.`;
   if (state.pending) return `${state.pending} change(s) waiting to sync. Last synced ${ago || 'never'}.`;
@@ -54,33 +55,62 @@ function loadGis() {
     document.head.append(s);
   });
 }
+// Google only hands browser apps 1-hour tokens. To ask as little as possible:
+//  - the token is kept on this device until it expires, so reopening the app doesn't ask again;
+//  - the account is remembered and passed as a hint, so Google can refresh without the account picker;
+//  - background syncs never pop up a window; when the token runs out, the next tap anywhere
+//    in DraftStar quietly renews it (Google needs a tap to open its window) and syncs.
+const TOK = 'draftstar-gtoken';
+try { const saved = JSON.parse(localStorage.getItem(TOK) || 'null'); if (saved && saved.exp > Date.now() + 60000) { token = saved.t; tokenExp = saved.exp; } } catch {}
+class NeedsTap extends Error {}
+let armed = false;
+function armTapRefresh() {
+  if (armed) return; armed = true;
+  const go = (e) => {
+    if (e.target.closest?.('.editor, .sprint')) return; // never interrupt writing; any other tap renews
+    document.removeEventListener('pointerdown', go, true); armed = false;
+    if (!state.connected) return;
+    getToken(true).then(() => syncNow()).catch(() => {});
+  };
+  document.addEventListener('pointerdown', go, true);
+}
+const tokenValid = () => token && Date.now() < tokenExp - 60000;
 async function getToken(interactive) {
-  if (token && Date.now() < tokenExp - 60000) return token;
+  if (tokenValid()) return token;
+  if (!interactive) { armTapRefresh(); throw new NeedsTap('needs-tap'); }
   const id = await clientId();
   if (!id) throw new Error('Google setup not finished (no client ID)');
   await loadGis();
+  const email = await db.kvGet('googleEmail', '');
+  const firstTime = !state.connected || !email;
   return new Promise((res, rej) => {
     tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: id, scope: 'https://www.googleapis.com/auth/drive.file',
-      callback: (r) => {
+      client_id: id, scope: 'https://www.googleapis.com/auth/drive.file', include_granted_scopes: true,
+      ...(email ? { hint: email, login_hint: email } : {}),
+      callback: async (r) => {
         if (r.error) return rej(new Error(r.error));
         if (google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/drive.file')) return rej(new Error('Google did not give DraftStar permission to its Drive files. Tap Connect again and tick the permission box'));
-        token = r.access_token; tokenExp = Date.now() + (r.expires_in || 3600) * 1000; res(token); },
+        token = r.access_token; tokenExp = Date.now() + (r.expires_in || 3600) * 1000;
+        try { localStorage.setItem(TOK, JSON.stringify({ t: token, exp: tokenExp })); } catch {}
+        if (!email) { try { const a = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { Authorization: 'Bearer ' + token } }).then(x => x.json()); if (a.user?.emailAddress) await db.kvSet('googleEmail', a.user.emailAddress); } catch {} }
+        res(token);
+      },
       error_callback: (e) => rej(new Error(e?.type === 'popup_closed' ? 'Sign-in window was closed' : (e?.message || 'Sign-in failed'))),
     });
-    tokenClient.requestAccessToken({ prompt: interactive ? 'consent' : '' });
+    tokenClient.requestAccessToken({ prompt: firstTime ? 'consent' : '', ...(email ? { hint: email, login_hint: email } : {}) });
   });
 }
+function dropToken() { token = null; tokenExp = 0; try { localStorage.removeItem(TOK); } catch {} }
 async function api(path, opts = {}, raw = false) {
   const t = await getToken(false);
   const r = await fetch('https://www.googleapis.com' + path, { ...opts, headers: { Authorization: 'Bearer ' + t, ...(opts.headers || {}) } });
-  if (r.status === 401) { token = null; throw new Error('Google sign-in expired, tap Sync to sign in again'); }
+  if (r.status === 401) { dropToken(); armTapRefresh(); throw new NeedsTap('needs-tap'); }
   if (!r.ok) {
     let reason = '', msg = '';
     try { const j = await r.json(); reason = j.error?.errors?.[0]?.reason || j.error?.status || ''; msg = j.error?.message || ''; } catch {}
     console.error('Drive error', r.status, reason, msg);
     if (/accessNotConfigured|SERVICE_DISABLED/i.test(reason + msg)) throw new Error('Google Drive API is switched off in the DraftStar Google Cloud project (setup step 3)');
-    if (/insufficient|scope/i.test(reason + msg)) { token = null; throw new Error('Google did not give DraftStar permission to its Drive files. Tap Sync and tick the permission box when Google asks'); }
+    if (/insufficient|scope/i.test(reason + msg)) { dropToken(); throw new Error('Google did not give DraftStar permission to its Drive files. Tap Sync and tick the permission box when Google asks'); }
     throw new Error(`Drive error ${r.status}${reason ? ' (' + reason + ')' : ''}${msg ? ': ' + msg.slice(0, 160) : ''}`);
   }
   return raw ? r : r.json();
@@ -235,6 +265,7 @@ async function doSync({ interactive = false } = {}) {
     if (allChanged.length || allConflicts.length) appliedListeners.forEach(fn => fn({ changedIds: allChanged, conflicts: allConflicts }));
     return { ok: true, conflicts: allConflicts };
   } catch (e) {
+    if (e instanceof NeedsTap) { state.status = 'needs-tap'; emit(); return { ok: false, reason: 'Google needs a quick tap to keep syncing' }; }
     console.error(e);
     state.status = 'error'; state.error = e.message; emit();
     return { ok: false, reason: e.message };
@@ -271,7 +302,7 @@ export async function connect() { return syncNow({ interactive: true }); }
 export async function disconnect() {
   state.connected = false; await db.kvSet('driveConnected', false);
   if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {});
-  token = null; emit();
+  dropToken(); await db.kvSet('googleEmail', ''); emit();
 }
 export async function hasClientId() { return !!(await clientId()); }
 export async function setClientId(id) { await db.kvSet('googleClientId', id.trim()); }

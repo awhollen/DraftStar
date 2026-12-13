@@ -214,7 +214,7 @@ function renderRail(st = sync.state) {
     kids.push(rbtn(h('span', { style: { color: model.TIMELINE_HEX, display: 'grid' } }, icon('clock')), 'Timeline', showTimeline, S.view === 'timeline'));
   }
   kids.push(h('div', { class: 'spacer' }));
-  const light = h('span', { class: 'sync-light ' + (st.connected ? (st.status === 'error' ? 'bad' : st.pending ? 'pending' : 'ok') : '') });
+  const light = h('span', { class: 'sync-light ' + (st.connected ? (st.status === 'error' ? 'bad' : (st.pending || st.status === 'needs-tap') ? 'pending' : 'ok') : '') });
   kids.push(rbtn('cloud', st.message || 'Sync', openSyncPanel, false, light));
   kids.push(rbtn(theme === 'dark' ? 'sun' : 'moon', theme === 'dark' ? 'Light mode' : 'Dark mode', toggleTheme));
   kids.push(rbtn('gear', 'Settings', openSettings));

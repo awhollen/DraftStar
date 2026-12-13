@@ -64,3 +64,9 @@ index.html, css/app.css, js/app.js (UI), js/db.js (IndexedDB + snapshots), js/mo
 - js/sprint.js, opened by the ⚡ toolbar button (hidden on phones). Canvas band (.sprint-slot) docked at the bottom, above the status bar; HUD shows live wpm (last 60s) + average; the user types in the real editor, so nothing to copy.
 - Goal: minutes / words / endless. Storm patience: Gentle 8s, Steady 5s, Fierce 3s grace (then catches in 12/8/5s). Sounds via WebAudio (toggle). Prefs in localStorage draftstar-sprint.
 - Typing pushes the unicorn ahead (gap 0..1); caught → "Get back up" or End; goal → celebrate, Done or Keep running. Never deletes text. Ends if you leave the scene; survives re-renders via sprint.attach(). Cache v17. Test: /tmp/mwtest/t16.mjs.
+
+## Fewer Google sign-in prompts
+- Access token (1 h, drive.file) is kept in localStorage `draftstar-gtoken` until expiry, so reopening doesn't ask.
+- Account email saved (kv googleEmail, via Drive about) and passed as hint; prompt 'consent' only on first connect, '' afterwards.
+- Background syncs never open a popup: if the token is gone they set status 'needs-tap' and arm a one-time pointerdown listener (ignores taps in .editor/.sprint) that renews quietly and syncs. Cache v19. Test: /tmp/mwtest/t17.mjs (stubs GIS + googleapis).
+- A true "never ask" needs a server holding a refresh token; not done (static hosting).

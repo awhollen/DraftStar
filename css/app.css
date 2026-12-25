@@ -297,3 +297,7 @@ button.chip:hover { border-color: var(--accent); }
 .cg-jump { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 12px; max-width: 900px; }
 .chip.on { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 820px) { .cg-cell { min-height: 56px; } .cg-chip { font-size: 10px; } }
+
+/* Claude plan dialog */
+.plan-step { display: flex; flex-direction: column; gap: 6px; }
+.plan-paste { width: 100%; min-height: 160px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--bg2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; }

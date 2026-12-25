@@ -9,6 +9,7 @@ import { readImport, saveBuilt } from './import.js';
 import * as backup from './backup.js';
 import * as cal from './calendar.js';
 import * as sprint from './sprint.js';
+import * as plan from './claude-plan.js';
 
 const isPhone = () => matchMedia('(max-width: 820px)').matches;
 
@@ -363,6 +364,7 @@ function nodeMenu(anchor, n) {
   if (i < sibs.length - 1) items.push({ label: 'Move down', onClick: () => moveNode(n, n.parentId, sibs[i + 2] || null) });
   items.push({ label: 'Move to…', onClick: () => moveToDialog(n) });
   items.push('-');
+  if (!n.parentId) items.push({ label: '✨ Work on this with Claude…', onClick: () => claudeDialog(n) });
   items.push({ label: 'Export to Word (.docx)', onClick: () => exportNode(n, 'docx') });
   items.push({ label: 'Export to text (.txt)', onClick: () => exportNode(n, 'txt') });
   items.push('-');
@@ -518,6 +520,67 @@ async function importChooser(fileName, found) {
       onClose: () => { if (!done) res(); },
     });
   });
+}
+
+// ---- work on a book with Claude by copy & paste (no files)
+function claudeDialog(book) {
+  const words = book ? (function sum(id) { return childrenOf(id).reduce((t, c) => t + (c.type === 'scene' ? (c.words || 0) : sum(c.id)), 0); })(book.id) : 0;
+  const incl = h('input', { type: 'checkbox', checked: words < 60000 });
+  const buildText = () => plan.exportBook({ book, nodes: S.nodes, cards: S.cards, colors: S.project.colors, colorName, includeText: incl.checked });
+  const copyBtn = h('button', { class: 'btn primary', onclick: async () => {
+    flushEditor(); await saving;
+    const txt = buildText();
+    try { await navigator.clipboard.writeText(txt); toast('Copied. Paste it into your Claude chat and ask for what you want.', '', 6000); }
+    catch { download(safeName(book.title) + ' plan.md', new Blob([txt], { type: 'text/markdown' })); toast('Your browser blocked copying, so it was downloaded as a file instead.', 'warn', 6000); }
+  } }, '📋 Copy this book for Claude');
+  const rulesBtn = h('button', { class: 'btn ghost', onclick: async () => {
+    const txt = [plan.START, ...plan.RULES.map(r => '> ' + r), '> Colors: ' + S.project.colors.map(c => c.name).join(', ') + ', Timeline', '', '# BOOK: (title)', '', '## FOLDER: Chapter 1', '', '### SCENE: Scene title', 'What happens…', '', '# CARDS', '', '## CARD: Character name', 'Color: ' + S.project.colors[0].name, 'Linked: Scene title', 'Notes…', '', plan.END].join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Format copied. Paste it into Claude with your request.', '', 5000); } catch { download('draftstar-plan-format.md', new Blob([txt], { type: 'text/markdown' })); }
+  } }, 'Copy just the format (for a new book)');
+  const area = h('textarea', { class: 'plan-paste', placeholder: 'Paste Claude’s reply here (the part between the <<< >>> lines, or the whole reply).' });
+  const result = h('div', { class: 'muted small' });
+  let pending = null;
+  const preview = async () => {
+    const items = plan.parsePlan(area.value);
+    if (!items.some(i => ['book', 'folder', 'scene', 'card'].includes(i.kind))) { result.textContent = 'I couldn’t find any BOOK / FOLDER / SCENE / CARD headings in that. Make sure you pasted Claude’s plan.'; pending = null; applyBtn.disabled = true; return; }
+    pending = await plan.planChanges({ projectId: S.project.id, items, defaultBookId: book?.id, colors: S.project.colors });
+    const x = pending.sum, bits = [];
+    if (x.newBook) bits.push(`a new book “${x.newBook}”`);
+    if (x.newFolders) bits.push(`${x.newFolders} new folder${x.newFolders > 1 ? 's' : ''}`);
+    if (x.newScenes) bits.push(`${x.newScenes} new scene${x.newScenes > 1 ? 's' : ''}`);
+    if (x.textUpdates) bits.push(`${x.textUpdates} scene${x.textUpdates > 1 ? 's' : ''} with new text (old text kept in History)`);
+    if (x.renamed) bits.push(`${x.renamed} renamed`);
+    if (x.newCards) bits.push(`${x.newCards} new notecard${x.newCards > 1 ? 's' : ''}`);
+    if (x.cardUpdates) bits.push(`${x.cardUpdates} notecard${x.cardUpdates > 1 ? 's' : ''} updated`);
+    if (x.links) bits.push(`${x.links} new card link${x.links > 1 ? 's' : ''}`);
+    result.textContent = bits.length ? `This will add or change in “${pending.book.title}”: ${bits.join(', ')}. Nothing will be deleted.` : 'Everything in that plan already matches DraftStar. Nothing to change.';
+    applyBtn.disabled = !bits.length;
+  };
+  area.addEventListener('input', debounce(preview, 400));
+  const applyBtn = h('button', { class: 'btn primary', disabled: true, onclick: async () => {
+    if (!pending) return;
+    flushEditor(); await saving;
+    await plan.applyChanges(pending.ops, (store, rec) => db.save(store, rec));
+    const focus = pending.book.id;
+    m.close();
+    const { project, nodes, cards } = await model.loadProject(S.project.id);
+    S.project = project; S.nodes = nodes; S.cards = cards; rebuild();
+    const b = nodeById(focus); if (b && !b.open) { b.open = true; await saveNode(b); }
+    openNode(focus);
+    toast('Plan added to “' + (b?.title || 'your book') + '”.', '', 5000);
+  } }, 'Add to DraftStar');
+  const m = modal({
+    title: book ? '✨ Work on “' + book.title + '” with Claude' : '✨ Paste a plan from Claude', wide: true,
+    body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
+      book ? h('div', { class: 'plan-step' }, h('b', {}, '1. Give Claude the book'),
+        h('div', { class: 'muted small' }, 'Copies this book’s folders, scenes and their notecards as text, with the instructions Claude needs to send it back in a format DraftStar can read.'),
+        h('label', { class: 'sp-opt' }, incl, `Include the scene text (${words.toLocaleString()} words)`),
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, copyBtn)) :
+        h('div', { class: 'plan-step' }, h('b', {}, '1. Starting a new book?'), h('div', { class: 'muted small' }, 'Copy the format and paste it into Claude with your request, so Claude answers in a way DraftStar can read. (To continue an existing book, use “Work on this with Claude” in that book’s ⋯ menu instead.)'), h('div', {}, rulesBtn)),
+      h('div', { class: 'plan-step' }, h('b', {}, '2. Paste Claude’s reply'), area, result)),
+    buttons: [{ label: 'Close', cls: 'ghost' }],
+  });
+  m.box.querySelector('.mfoot').append(applyBtn);
 }
 
 // ---- folder page (no typing here — folders hold scenes)
@@ -1389,6 +1452,7 @@ function openSettings() {
     parts.push(h('div', {}, h('label', {}, 'Story calendar'), h('button', { class: 'btn', onclick: () => { m.close(); calendarSetup(); } }, p.calendar ? (p.calendar.type === 'real' ? 'Real-world calendar · change' : 'Fantasy calendar · edit') : 'Set up a calendar')));
     parts.push(h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
       h('button', { class: 'btn', onclick: () => { m.close(); const fi = h('input', { type: 'file', multiple: true, onchange: () => doImport(fi.files) }); fi.click(); } }, 'Import Word book (.docx)'),
+      h('button', { class: 'btn', onclick: () => { m.close(); claudeDialog(null); } }, '✨ Paste a plan from Claude'),
       h('button', { class: 'btn', onclick: () => backupProject(p.id) }, 'Download backup'),
       h('button', { class: 'btn', onclick: () => { m.close(); trashDialog(); } }, 'Recently deleted'),
       h('button', { class: 'btn danger', onclick: async () => { m.close(); await deleteProject(); } }, 'Delete project')));

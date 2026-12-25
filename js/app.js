@@ -364,7 +364,7 @@ function nodeMenu(anchor, n) {
   if (i < sibs.length - 1) items.push({ label: 'Move down', onClick: () => moveNode(n, n.parentId, sibs[i + 2] || null) });
   items.push({ label: 'Move to…', onClick: () => moveToDialog(n) });
   items.push('-');
-  if (!n.parentId) items.push({ label: '✨ Work on this with Claude…', onClick: () => claudeDialog(n) });
+  if (!n.parentId) items.push({ label: '✨ Code Out / Code In…', onClick: () => claudeDialog(n) });
   items.push({ label: 'Export to Word (.docx)', onClick: () => exportNode(n, 'docx') });
   items.push({ label: 'Export to text (.txt)', onClick: () => exportNode(n, 'txt') });
   items.push('-');
@@ -530,9 +530,9 @@ function claudeDialog(book) {
   const copyBtn = h('button', { class: 'btn primary', onclick: async () => {
     flushEditor(); await saving;
     const txt = buildText();
-    try { await navigator.clipboard.writeText(txt); toast('Copied. Paste it into your Claude chat and ask for what you want.', '', 6000); }
+    try { await navigator.clipboard.writeText(txt); toast('Coded out! Paste it into your Claude chat and ask for what you want.', '', 6000); }
     catch { download(safeName(book.title) + ' plan.md', new Blob([txt], { type: 'text/markdown' })); toast('Your browser blocked copying, so it was downloaded as a file instead.', 'warn', 6000); }
-  } }, '📋 Copy this book for Claude');
+  } }, '📋 Code Out');
   const rulesBtn = h('button', { class: 'btn ghost', onclick: async () => {
     const txt = [plan.START, ...plan.RULES.map(r => '> ' + r), '> Colors: ' + S.project.colors.map(c => c.name).join(', ') + ', Timeline', '', '# BOOK: (title)', '', '## FOLDER: Chapter 1', '', '### SCENE: Scene title', 'What happens…', '', '# CARDS', '', '## CARD: Character name', 'Color: ' + S.project.colors[0].name, 'Linked: Scene title', 'Notes…', '', plan.END].join('\n');
     try { await navigator.clipboard.writeText(txt); toast('Format copied. Paste it into Claude with your request.', '', 5000); } catch { download('draftstar-plan-format.md', new Blob([txt], { type: 'text/markdown' })); }
@@ -567,17 +567,17 @@ function claudeDialog(book) {
     S.project = project; S.nodes = nodes; S.cards = cards; rebuild();
     const b = nodeById(focus); if (b && !b.open) { b.open = true; await saveNode(b); }
     openNode(focus);
-    toast('Plan added to “' + (b?.title || 'your book') + '”.', '', 5000);
-  } }, 'Add to DraftStar');
+    toast('Coded in to “' + (b?.title || 'your book') + '”.', '', 5000);
+  } }, 'Code In');
   const m = modal({
-    title: book ? '✨ Work on “' + book.title + '” with Claude' : '✨ Paste a plan from Claude', wide: true,
+    title: book ? '✨ Code Out / Code In: “' + book.title + '”' : '✨ Code In a plan from Claude', wide: true,
     body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
-      book ? h('div', { class: 'plan-step' }, h('b', {}, '1. Give Claude the book'),
+      book ? h('div', { class: 'plan-step' }, h('b', {}, '1. Code Out: give Claude the book'),
         h('div', { class: 'muted small' }, 'Copies this book’s folders, scenes and their notecards as text, with the instructions Claude needs to send it back in a format DraftStar can read.'),
         h('label', { class: 'sp-opt' }, incl, `Include the scene text (${words.toLocaleString()} words)`),
         h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, copyBtn)) :
-        h('div', { class: 'plan-step' }, h('b', {}, '1. Starting a new book?'), h('div', { class: 'muted small' }, 'Copy the format and paste it into Claude with your request, so Claude answers in a way DraftStar can read. (To continue an existing book, use “Work on this with Claude” in that book’s ⋯ menu instead.)'), h('div', {}, rulesBtn)),
-      h('div', { class: 'plan-step' }, h('b', {}, '2. Paste Claude’s reply'), area, result)),
+        h('div', { class: 'plan-step' }, h('b', {}, '1. Starting a new book?'), h('div', { class: 'muted small' }, 'Copy the format and paste it into Claude with your request, so Claude answers in a way DraftStar can read. (To continue an existing book, use “Code Out / Code In” in that book’s ⋯ menu instead.)'), h('div', {}, rulesBtn)),
+      h('div', { class: 'plan-step' }, h('b', {}, '2. Code In: paste Claude’s reply'), area, result)),
     buttons: [{ label: 'Close', cls: 'ghost' }],
   });
   m.box.querySelector('.mfoot').append(applyBtn);
@@ -1452,7 +1452,7 @@ function openSettings() {
     parts.push(h('div', {}, h('label', {}, 'Story calendar'), h('button', { class: 'btn', onclick: () => { m.close(); calendarSetup(); } }, p.calendar ? (p.calendar.type === 'real' ? 'Real-world calendar · change' : 'Fantasy calendar · edit') : 'Set up a calendar')));
     parts.push(h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
       h('button', { class: 'btn', onclick: () => { m.close(); const fi = h('input', { type: 'file', multiple: true, onchange: () => doImport(fi.files) }); fi.click(); } }, 'Import Word book (.docx)'),
-      h('button', { class: 'btn', onclick: () => { m.close(); claudeDialog(null); } }, '✨ Paste a plan from Claude'),
+      h('button', { class: 'btn', onclick: () => { m.close(); claudeDialog(null); } }, '✨ Code In a plan from Claude'),
       h('button', { class: 'btn', onclick: () => backupProject(p.id) }, 'Download backup'),
       h('button', { class: 'btn', onclick: () => { m.close(); trashDialog(); } }, 'Recently deleted'),
       h('button', { class: 'btn danger', onclick: async () => { m.close(); await deleteProject(); } }, 'Delete project')));

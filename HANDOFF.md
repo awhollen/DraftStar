@@ -81,3 +81,6 @@ index.html, css/app.css, js/app.js (UI), js/db.js (IndexedDB + snapshots), js/mo
 - Export: rules block ("> " lines) + `# BOOK: title {b:xxxxxx}`, `## FOLDER: … {f:…}` (one more # per nesting level), `### SCENE: … {s:…}` + text (*italic* **bold**), `# CARDS` → `## CARD: … {c:…}`, `Color:`, `Linked:` refs, body. Tags = last 6 hex chars of the id. Between <<<DRAFTSTAR PLAN v1>>> and <<<END PLAN>>>.
 - Paste: planChanges() previews; tags update in place, untagged items are matched by same title in same place (folders also by a matching child title) or created. Scene text replaced only if given and different, with a forced snapshot first. Never deletes. Cards matched by tag or title(+color); links only added.
 - Cache v21. Test: /tmp/mwtest/t18.mjs (uses her WM4 locally; never commit it).
+
+## Scene reading position
+- Per-scene scrollTop + caret offset remembered (localStorage draftstar-pos, max 200 scenes) and restored whenever the editor is rebuilt (back from color views/timeline/notes, sync reloads, app reopen). Tapping the empty page area puts the cursor back at the remembered spot. Cache v23. Test: /tmp/mwtest/t19.mjs.

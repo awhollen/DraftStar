@@ -640,14 +640,20 @@ function renderEditor(n) {
   ed.addEventListener('focus', () => setTimeout(updateTyping, 300));
   ed.addEventListener('paste', onPaste);
   ed.addEventListener('focus', () => { if (!ed.innerHTML.trim()) ed.innerHTML = '<p><br></p>'; });
-  document.onselectionchange = updateToolbar;
+  document.onselectionchange = () => { updateToolbar(); if (document.activeElement === ed) { const o = caretOffset(ed); if (o != null) rememberPos(n.id, { caret: o }); } };
+  // coming back to the scene by tapping the empty page area: put the cursor back where it was, not at the end
+  ed._restoreCaret = () => { const m = posMem[n.id]; if (m?.caret != null && setCaretOffset(ed, m.caret)) return true; return false; };
   const status = h('div', { class: 'statusbar' },
     h('span', { class: 'wc-scene' }), h('span', { class: 'wc-today' }), h('span', { class: 'grow' }),
     h('span', { class: 'sync-note', title: 'Tap the cloud button for sync options' }, sync.state.message),
     h('span', { class: 'saved-note' }, 'Saved'));
   setTimeout(() => updateStatus(), 0);
   if (sprint.active() && sprint.nodeId() === n.id) sprint.attach(slot, ed);
-  return [bar, h('div', { class: 'scroll', onclick: (e) => { if (e.target.classList.contains('scroll') || e.target.classList.contains('page')) placeCaretAtEnd(ed); } }, h('div', { class: 'page' }, ed)), slot, status];
+  const scroller = h('div', { class: 'scroll', onclick: (e) => { if (e.target.classList.contains('scroll') || e.target.classList.contains('page')) placeCaretAtEnd(ed); } }, h('div', { class: 'page' }, ed));
+  // remember where you were in this scene, and come back to exactly that spot
+  scroller.addEventListener('scroll', () => { if (scroller.isConnected && scroller.clientHeight > 0 && !scroller._restoring) rememberPos(n.id, { top: scroller.scrollTop }); }, { passive: true });
+  restorePos(n.id, scroller);
+  return [bar, scroller, slot, status];
 }
 function sprintDone(r) {
   flushEditor();
@@ -655,6 +661,33 @@ function sprintDone(r) {
   if (r.why === 'left' && !r.words) return;
   const mins = r.minutes < 1.5 ? Math.round(r.minutes * 60) + ' sec' : Math.round(r.minutes) + ' min';
   toast(`🦄 Sprint over: ${r.words.toLocaleString()} words in ${mins}${r.minutes > 0.2 ? `, ${Math.round(r.words / r.minutes)} wpm` : ''}${r.caught ? ` (caught ${r.caught}×)` : ''}. All saved in your scene.`, '', 7000);
+}
+// ---- reading position per scene (kept on this device)
+const POS_KEY = 'draftstar-pos';
+let posMem = (() => { try { return JSON.parse(localStorage.getItem(POS_KEY) || '{}'); } catch { return {}; } })();
+const savePosSoon = debounce(() => {
+  const keys = Object.keys(posMem);
+  if (keys.length > 200) keys.sort((a, b) => (posMem[a].at || 0) - (posMem[b].at || 0)).slice(0, keys.length - 200).forEach(k => delete posMem[k]);
+  try { localStorage.setItem(POS_KEY, JSON.stringify(posMem)); } catch {}
+}, 800);
+function rememberPos(id, part) { posMem[id] = { ...(posMem[id] || {}), ...part, at: Date.now() }; savePosSoon(); }
+function restorePos(id, scroller) {
+  const m = posMem[id]; if (!m || !m.top) return;
+  scroller._restoring = true;
+  // wait for the text to be laid out, then jump back (twice, in case fonts/keyboard shift things)
+  const go = () => { if (scroller.isConnected) scroller.scrollTop = m.top; };
+  requestAnimationFrame(() => { go(); requestAnimationFrame(() => { go(); setTimeout(() => { go(); scroller._restoring = false; }, 120); }); });
+}
+// caret position as a character offset, so a tap on "back to scene" can put the cursor where it was
+function caretOffset(ed) {
+  const sel = getSelection(); if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return null;
+  const r = document.createRange(); r.selectNodeContents(ed); r.setEnd(sel.anchorNode, sel.anchorOffset);
+  return r.toString().length;
+}
+function setCaretOffset(ed, off) {
+  const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n, left = off;
+  while ((n = w.nextNode())) { if (left <= n.length) { const r = document.createRange(); r.setStart(n, left); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; } left -= n.length; }
+  return false;
 }
 // keyboard is up when the editor has focus and the screen got much shorter
 let fullVH = 0;
@@ -667,6 +700,11 @@ function updateTyping() {
 }
 if (window.visualViewport) visualViewport.addEventListener('resize', () => updateTyping());
 function placeCaretAtEnd(el) {
+  if (el._restoreCaret && document.activeElement !== el) {
+    const sc = el.closest('.scroll'), top = sc?.scrollTop;
+    el.focus({ preventScroll: true });
+    if (el._restoreCaret()) { if (sc) sc.scrollTop = top; return; }
+  }
   el.focus();
   const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);

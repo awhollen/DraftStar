@@ -70,3 +70,8 @@ index.html, css/app.css, js/app.js (UI), js/db.js (IndexedDB + snapshots), js/mo
 - Account email saved (kv googleEmail, via Drive about) and passed as hint; prompt 'consent' only on first connect, '' afterwards.
 - Background syncs never open a popup: if the token is gone they set status 'needs-tap' and arm a one-time pointerdown listener (ignores taps in .editor/.sprint) that renews quietly and syncs. Cache v19. Test: /tmp/mwtest/t17.mjs (stubs GIS + googleapis).
 - A true "never ask" needs a server holding a refresh token; not done (static hosting).
+
+## Calendar grid
+- calendar.js monthGrid(cal, year, month) / shiftMonth(); app.js calGrid() renders it.
+- Date picker shows a clickable mini month (dots = days with scenes dated there). Timeline has List | Calendar toggle (S.tlMode); calendar cells list events + scene chips in book colors, ‹ › month nav, "Jump to" chips for months with anything dated.
+- util h() now supports CSS custom properties in style objects (fixed book colors on timeline). Cache v20.

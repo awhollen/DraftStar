@@ -110,3 +110,42 @@ export function parseMonths(text) {
   });
 }
 export const monthsToText = ms => (ms || []).map(m => `${m.name}, ${m.days}`).join('\n');
+
+// A month laid out as a grid: {title, heads: [column names], rows: [{label, cells: [{day, date} | null]}]}
+const REAL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export function monthGrid(cal, year, month) {
+  norm(cal);
+  const pad = n => String(n).padStart(2, '0');
+  let cols, days, lead, heads, title, rowLabel = () => '';
+  if (cal.type === 'real') {
+    cols = 7; days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    lead = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    heads = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    title = `${REAL_MONTHS[month]} ${year}`;
+  } else if (cal.daysPerWeek) {
+    cols = cal.daysPerWeek; days = cal.months[month].days; lead = 0;
+    heads = Array.from({ length: cols }, (_, i) => ((cal.dayNames || [])[i] || String(i + 1)).slice(0, 3));
+    const mn = (cal.monthNames || [])[month];
+    title = `${mn ? mn + ' · ' : ''}${pad(month + 1)}/${pad(year)}`;
+    rowLabel = (r) => (cal.weekNames || [])[r] || `wk ${r + 1}`;
+  } else {
+    cols = (cal.weekdays || []).length || 7; days = cal.months[month].days;
+    const first = fromParts(cal, year, month, 1);
+    lead = (cal.weekdays || []).length ? ((first % cols) + cols) % cols : 0;
+    heads = Array.from({ length: cols }, (_, i) => ((cal.weekdays || [])[i] || String(i + 1)).slice(0, 3));
+    title = `${cal.months[month].name || 'Month ' + (month + 1)}, ${cal.yearName || 'Year'} ${year}`;
+  }
+  const first = fromParts(cal, year, month, 1);
+  const cells = Array(lead).fill(null);
+  for (let d = 1; d <= days; d++) cells.push({ day: first + d - 1, date: d });
+  while (cells.length % cols) cells.push(null);
+  const rows = [];
+  for (let i = 0; i < cells.length; i += cols) rows.push({ label: rowLabel(rows.length), cells: cells.slice(i, i + cols) });
+  return { title, heads, rows, hasRowLabels: !!cal.daysPerWeek && cal.type !== 'real' };
+}
+export function shiftMonth(cal, year, month, n) {
+  norm(cal);
+  const len = cal.type === 'real' ? 12 : cal.months.length;
+  const t = month + n;
+  return { year: year + Math.floor(t / len), month: ((t % len) + len) % len };
+}

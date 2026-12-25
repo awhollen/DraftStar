@@ -755,6 +755,30 @@ function dateButton(n) {
   return h('button', { class: 'tbtn date-btn', title: e?.from ? 'Date carried over from “' + e.from.title + '”. Tap to set this scene\'s date' : 'Scene date', onclick: () => dateDialog(n), style: { gap: '6px', display: 'inline-flex', alignItems: 'center', opacity: e?.from ? .7 : 1 } },
     icon('calendar'), txt ? h('span', { class: 'hide-phone small' }, txt) : null);
 }
+// A month grid for the story calendar. marks(day) returns extra content for a cell (or null).
+function calGrid({ calx, year, month, selected = null, marks = () => null, onPick = null, onNav, compact = false }) {
+  const g = cal.monthGrid(calx, year, month);
+  const nav = (n) => { const t = cal.shiftMonth(calx, year, month, n); onNav(t.year, t.month); };
+  const table = h('div', { class: 'cg-grid' + (compact ? ' compact' : ''), style: { gridTemplateColumns: (g.hasRowLabels ? 'auto ' : '') + `repeat(${g.heads.length}, minmax(0, 1fr))` } },
+    g.hasRowLabels ? h('div', { class: 'cg-head' }) : null,
+    g.heads.map(x => h('div', { class: 'cg-head' }, x)),
+    g.rows.flatMap(r => [
+      g.hasRowLabels ? h('div', { class: 'cg-week' }, r.label) : null,
+      ...r.cells.map(c => !c ? h('div', { class: 'cg-cell empty' }) : (() => {
+        const m = marks(c.day);
+        return h('div', { class: 'cg-cell' + (c.day === selected ? ' sel' : '') + (m ? ' has' : '') + (onPick ? ' pick' : ''), title: cal.label(calx, c.day), onclick: onPick ? () => onPick(c.day) : null },
+          h('div', { class: 'cg-date' }, String(c.date)), m);
+      })()),
+    ]));
+  return h('div', { class: 'cg' },
+    h('div', { class: 'cg-top' },
+      h('button', { class: 'tbtn', title: 'Previous month', onclick: () => nav(-1) }, '‹'),
+      h('div', { class: 'cg-title' }, g.title),
+      h('button', { class: 'tbtn', title: 'Next month', onclick: () => nav(1) }, '›')),
+    table);
+}
+const ownDatedDays = () => new Set(S.nodes.filter(n => n.type === 'scene' && n.day != null).map(n => n.day));
+
 // Generic story-date picker. Resolves {day, time} on Save, 'clear' on Clear, or null if closed.
 function pickDayDialog({ title, day, time = '', showTime = true, note = null, canClear = false, foot = null }) {
   const c = S.project.calendar;
@@ -764,21 +788,34 @@ function pickDayDialog({ title, day, time = '', showTime = true, note = null, ca
     const timeIn = h('input', { value: time || '', placeholder: 'optional, e.g. late evening', style: { width: '100%' } });
     const label = h('div', { style: { fontWeight: '600', fontSize: '17px' } });
     const pick = h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
-    const drawPick = () => {
+    let drawPick = () => {
       label.textContent = cal.label(c, day);
       if (c.type === 'real') {
-        const inp = h('input', { type: 'date', value: cal.toISO(day), onchange: () => { if (inp.value) { day = cal.fromISO(inp.value); label.textContent = cal.label(c, day); } } });
+        const inp = h('input', { type: 'date', value: cal.toISO(day), onchange: () => { if (inp.value) { day = cal.fromISO(inp.value); drawPick(); } } });
         pick.replaceChildren(inp);
       } else {
         const p = cal.parts(c, day);
         const dIn = h('input', { type: 'number', min: '1', value: p.date, style: { width: '70px' }, title: 'Day' });
         const mSel = h('select', {}, c.months.map((m, i) => h('option', { value: i, selected: i === p.month }, String(i + 1).padStart(2, '0') + (m.name ? ' ' + m.name : ''))));
         const yIn = h('input', { type: 'number', value: p.year, style: { width: '90px' }, title: 'Year' });
-        const upd = () => { day = cal.fromParts(c, parseInt(yIn.value, 10) || 1, parseInt(mSel.value, 10), parseInt(dIn.value, 10) || 1); label.textContent = cal.label(c, day); };
+        const upd = () => { day = cal.fromParts(c, parseInt(yIn.value, 10) || 1, parseInt(mSel.value, 10), parseInt(dIn.value, 10) || 1); drawPick(); };
         [dIn, mSel, yIn].forEach(x => x.addEventListener('change', upd));
         pick.replaceChildren(dIn, h('span', { style: { alignSelf: 'center' } }, '/'), mSel, h('span', { style: { alignSelf: 'center' } }, '/'), yIn);
       }
     };
+    const gridBox = h('div', {});
+    const dated = ownDatedDays();
+    let view = null;
+    const drawGrid = () => {
+      const p0 = cal.parts(c, day);
+      if (!view) view = { year: p0.year, month: p0.month };
+      gridBox.replaceChildren(calGrid({ calx: c, year: view.year, month: view.month, selected: day, compact: true,
+        marks: d => dated.has(d) ? h('i', { class: 'cg-dot' }) : null,
+        onPick: d => { day = d; drawPick(); },
+        onNav: (y, m) => { view = { year: y, month: m }; drawGrid(); } }));
+    };
+    const basePick = drawPick;
+    drawPick = () => { basePick(); const p1 = cal.parts(c, day); view = { year: p1.year, month: p1.month }; drawGrid(); };
     drawPick();
     const nudge = (txt, fn) => h('button', { class: 'btn ghost', onclick: () => { day = fn(day); drawPick(); } }, txt);
     const wk = cal.weekLength(c);
@@ -786,7 +823,7 @@ function pickDayDialog({ title, day, time = '', showTime = true, note = null, ca
       title,
       body: h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
         note ? h('div', { class: 'muted small' }, note) : null,
-        label, pick,
+        label, pick, gridBox,
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
           nudge('−1 day', d => d - 1), nudge('+1 day', d => d + 1), nudge(`+1 week`, d => d + wk), nudge('+1 month', d => cal.addMonths(c, d, 1)), nudge('+1 year', d => cal.addMonths(c, d, c.type === 'real' ? 12 : (c.monthsPerYear || c.months.length)))),
         showTime ? h('div', {}, h('label', {}, 'Time of day'), timeIn) : null,
@@ -1146,6 +1183,25 @@ function renderTimeline() {
   }
 
   const days = [...byDay.keys()].sort((a, b) => a - b);
+  const mode = S.tlMode || 'list';
+  head.insertBefore(h('div', { class: 'seg' },
+    h('button', { class: mode === 'list' ? 'on' : '', onclick: () => { S.tlMode = 'list'; renderMain(); } }, 'List'),
+    h('button', { class: mode === 'calendar' ? 'on' : '', onclick: () => { S.tlMode = 'calendar'; renderMain(); } }, 'Calendar')), head.lastChild);
+  if (mode === 'calendar') {
+    if (S.tlMonthPid !== S.project.id) { S.tlMonth = null; S.tlMonthPid = S.project.id; }
+    if (!S.tlMonth) { const p0 = cal.parts(calx, days.length ? days[0] : (calx.type === 'real' ? Math.floor(Date.now() / 86400000) : 0)); S.tlMonth = { year: p0.year, month: p0.month }; }
+    const marks = (d) => {
+      const g = byDay.get(d); if (!g) return null;
+      return h('div', { class: 'cg-items' },
+        g.cards.map(x => h('button', { class: 'cg-chip ev', title: x.card.title, onclick: () => cardDialog(x.card) }, x.card.title || 'Event')),
+        g.scenes.map(it => h('button', { class: 'cg-chip' + (it.inherited ? ' inh' : ''), style: { '--bk': bookHue(it.book) }, title: it.book.title + ' › ' + it.scene.title, onclick: () => openNode(it.scene.id) }, it.scene.title)));
+    };
+    wrap.append(calGrid({ calx, year: S.tlMonth.year, month: S.tlMonth.month, marks, onNav: (y, m) => { S.tlMonth = { year: y, month: m }; renderMain(); } }));
+    if (days.length) wrap.append(h('div', { class: 'cg-jump' }, h('span', { class: 'muted small' }, 'Jump to: '),
+      [...new Set(days.map(d => { const p1 = cal.parts(calx, d); return p1.year + ':' + p1.month; }))].slice(0, 40).map(k => { const [y, m] = k.split(':').map(Number); return h('button', { class: 'chip' + (S.tlMonth.year === y && S.tlMonth.month === m ? ' on' : ''), onclick: () => { S.tlMonth = { year: y, month: m }; renderMain(); } }, cal.monthGrid(calx, y, m).title); })));
+    if (loose.length) { wrap.append(h('h3', { class: 'tl-loose-h' }, 'Events without a story date')); wrap.append(looseList()); }
+    return h('div', { class: 'scroll' }, wrap);
+  }
   const tl = h('div', { class: 'tl' });
   if (!days.length) tl.append(h('div', { class: 'empty' }, 'Nothing dated yet. Tap the 📅 button on a scene to give it a date, or set a story date on a timeline card.'));
   for (const d of days) {

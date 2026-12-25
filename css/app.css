@@ -268,3 +268,32 @@ button.chip:hover { border-color: var(--accent); }
 .tbtn.on { color: var(--accent); }
 
 .sp-dim { opacity: .75; font-size: 12px; }
+
+/* calendar grid */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-right: 8px; }
+.seg button { background: transparent; border: 0; padding: 6px 12px; font-size: 13px; color: var(--fg2); cursor: pointer; }
+.seg button.on { background: var(--accent); color: #fff; }
+.cg { max-width: 900px; }
+.cg-top { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.cg-title { flex: 1; text-align: center; font-weight: 700; font-size: 15px; }
+.cg-top .tbtn { font-size: 20px; width: 34px; }
+.cg-grid { display: grid; gap: 3px; }
+.cg-head { font-size: 11px; font-weight: 700; color: var(--fg2); text-align: center; padding: 2px 0; text-transform: uppercase; letter-spacing: .03em; }
+.cg-week { font-size: 10px; color: var(--fg2); writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; padding: 2px; white-space: nowrap; overflow: hidden; }
+.cg-cell { background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; min-height: 84px; padding: 3px 4px; overflow: hidden; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cg-cell.empty { background: transparent; border-color: transparent; }
+.cg-cell.has { border-color: var(--timeline); }
+.cg-cell.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cg-date { font-size: 11px; font-weight: 700; color: var(--fg2); }
+.cg-items { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cg-chip { font-size: 11px; text-align: left; padding: 1px 5px; border-radius: 4px; border: 0; border-left: 3px solid var(--bk, var(--timeline)); background: var(--card); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.cg-chip.ev { border-left-color: var(--timeline); font-weight: 600; }
+.cg-chip.inh { font-style: italic; opacity: .75; }
+.cg-grid.compact .cg-cell { min-height: 30px; align-items: center; justify-content: center; padding: 2px; }
+.cg-grid.compact .cg-date { font-size: 12px; }
+.cg-cell.pick { cursor: pointer; }
+.cg-cell.pick:hover { border-color: var(--accent); }
+.cg-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--timeline); }
+.cg-jump { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 12px; max-width: 900px; }
+.chip.on { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 820px) { .cg-cell { min-height: 56px; } .cg-chip { font-size: 10px; } }
